@@ -505,6 +505,7 @@ export type ProductProfitRow = {
   name: string
   imagePath: string | null
   quantity: number
+  ordersCount: number
   revenue: number
   cost: number
   profit: number
@@ -523,50 +524,140 @@ const normalizeCatalogName = (value: string) => value
   .replace(/[^A-Z0-9]+/g, ' ')
   .trim()
 
-const isTeaName = (value: string) => /(^| )(CAY|CHAY|TEA)( |$)/.test(normalizeCatalogName(value))
-const isHookahName = (value: string) => /(^| )(QELYAN|KALYAN|HOOKAH|NARGILE)( |$)/.test(normalizeCatalogName(value))
+/** Заказы, которые считаются продажей: закрыты с оплатой или записаны в долг. */
+const SOLD_ORDER_STATUSES = ['paid', 'unpaid'] as const
+const PAGE_SIZE = 1000
 
+/** Загружает все строки постранично: сервер отдаёт не больше 1000 строк за запрос. */
+async function fetchAllPages<T>(
+  buildQuery: () => { range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }> },
+) {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await buildQuery().range(from, from + PAGE_SIZE - 1)
+    if (error) throw toServerError(error)
+    rows.push(...(data ?? []))
+    if (!data || data.length < PAGE_SIZE) break
+  }
+  return rows
+}
+
+/** Выполняет задачи параллельно, но не больше `limit` одновременно. */
+async function mapWithConcurrency<T, R>(values: T[], limit: number, task: (value: T) => Promise<R>) {
+  const results: R[] = new Array(values.length)
+  let next = 0
+  const worker = async () => {
+    while (next < values.length) {
+      const index = next++
+      results[index] = await task(values[index]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, values.length) }, worker))
+  return results
+}
+
+const PARALLEL_REQUESTS = 3
+
+const addDays = (date: string, days: number) => {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(Date.UTC(year!, month! - 1, day! + days)).toISOString().slice(0, 10)
+}
+
+/** Полночь даты `date` в часовом поясе организации, в формате ISO (UTC). */
+const zonedMidnightIso = (date: string, timeZone: string) => {
+  const guess = new Date(`${date}T00:00:00Z`)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(guess)
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0)
+  const zonedAsUtc = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'))
+  return new Date(guess.getTime() - (zonedAsUtc - guess.getTime())).toISOString()
+}
+
+/** id проданных заказов за период рабочих дней (по смене закрытия заказа). */
+async function fetchSoldOrderIds(
+  organizationId: string,
+  dateStart: string,
+  dateEnd: string,
+  timeZone: string,
+) {
+  // 1) Заказы, закрытые в сменах этих рабочих дней (смена после полуночи остаётся в своём дне).
+  const shifts = await fetchAllPages<{ id: string }>(() =>
+    supabase
+      .from('admin_shift_reports')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .gte('business_date', dateStart)
+      .lte('business_date', dateEnd)
+      .order('id'),
+  )
+  const orderIds = new Set<string>()
+  const ordersByShiftChunk = await mapWithConcurrency(chunkValues(shifts.map((shift) => shift.id)), PARALLEL_REQUESTS, (chunk) =>
+    fetchAllPages<{ id: string }>(() =>
+      supabase
+        .from('orders')
+        .select('id')
+        .eq('organization_id', organizationId)
+        .in('status', [...SOLD_ORDER_STATUSES])
+        .in('closed_shift_id', chunk)
+        .order('id'),
+    ),
+  )
+  ordersByShiftChunk.flat().forEach((order) => orderIds.add(order.id))
+
+  // 2) Заказы без смены закрытия: по дате закрытия во времени организации.
+  const ordersWithoutShift = await fetchAllPages<{ id: string }>(() =>
+    supabase
+      .from('orders')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .in('status', [...SOLD_ORDER_STATUSES])
+      .is('closed_shift_id', null)
+      .gte('closed_at', zonedMidnightIso(dateStart, timeZone))
+      .lt('closed_at', zonedMidnightIso(addDays(dateEnd, 1), timeZone))
+      .order('id'),
+  )
+  ordersWithoutShift.forEach((order) => orderIds.add(order.id))
+
+  return [...orderIds]
+}
+
+/**
+ * Продажи товаров и услуг за период.
+ * Считаются только закрытые заказы (оплаченные или в долг), по рабочему дню смены,
+ * в которой заказ закрыли. Оплата старого долга не переносит заказ в текущий день.
+ */
 export function useProductProfitReport(
   organizationId: string | null,
   dateStart: string | null,
   dateEnd: string | null,
+  timeZone = 'Asia/Baku',
 ) {
   return useQuery({
     enabled: Boolean(organizationId),
-    queryKey: ['payments', 'product-profit-report', organizationId, dateStart ?? 'all', dateEnd ?? 'all'],
+    queryKey: ['payments', 'product-profit-report', 'v2', organizationId, dateStart ?? 'all', dateEnd ?? 'all', timeZone],
+    // Отчёт тяжёлый: держим результат 5 минут, повторное открытие — мгновенно.
+    staleTime: 5 * 60_000,
     queryFn: async () => {
-      let paymentsQuery = supabase
-        .from('payments')
-        .select('order_id')
-        .eq('organization_id', organizationId!)
-        .eq('status', 'completed')
-        .not('order_id', 'is', null)
-        .limit(10000)
-
-      if (dateStart && dateEnd) {
-        const range = getDateRange(dateStart, dateEnd)
-        paymentsQuery = paymentsQuery.gte('completed_at', range.start).lt('completed_at', range.end)
-      }
-
-      const { data: payments, error: paymentsError } = await paymentsQuery
-      if (paymentsError) throw toServerError(paymentsError)
-
-      const orderIds = Array.from(new Set(
-        (payments ?? []).map((payment) => payment.order_id).filter((id): id is string => Boolean(id)),
-      ))
-      if (!orderIds.length) return [] as ProductProfitRow[]
-
       const { data: services, error: servicesError } = await supabase
         .from('services')
         .select('id,name,image_path')
         .eq('organization_id', organizationId!)
 
       if (servicesError) throw toServerError(servicesError)
+      const serviceById = new Map((services ?? []).map((service) => [service.id, service]))
+      // Старые записи: товар с точно таким же названием, как у услуги, считаем этой услугой.
       const serviceByName = new Map((services ?? []).map((service) => [normalizeCatalogName(service.name), service]))
-      const teaServices = (services ?? []).filter((service) => isTeaName(service.name))
-      const hookahServices = (services ?? []).filter((service) => isHookahName(service.name))
 
-      const items: Array<{
+      type SoldItem = {
+        order_id: string
         item_type: string
         product_id: string | null
         service_id: string | null
@@ -575,52 +666,99 @@ export function useProductProfitReport(
         quantity: number
         total_price: number
         total_cost_snapshot: number | null
-      }> = []
-
-      for (const chunk of chunkValues(orderIds)) {
-        const { data, error } = await supabase
-          .from('order_items')
-          .select('item_type,product_id,service_id,name_snapshot,image_path_snapshot,quantity,total_price,total_cost_snapshot')
-          .eq('organization_id', organizationId!)
-          .in('item_type', ['product', 'service'])
-          .eq('status', 'active')
-          .in('order_id', chunk)
-
-        if (error) throw toServerError(error)
-        items.push(...(data ?? []))
+      }
+      const itemColumns =
+        'order_id,item_type,product_id,service_id,name_snapshot,image_path_snapshot,quantity,total_price,total_cost_snapshot'
+      let items: SoldItem[]
+      if (!dateStart || !dateEnd) {
+        // Всё время: статус заказа проверяется на сервере. Страницы берутся по курсору id
+        // («следующие 1000 после последнего»), а не по смещению: так база не пересчитывает
+        // все предыдущие строки и не упирается в таймаут.
+        items = []
+        let lastId: string | null = null
+        for (;;) {
+          let query = supabase
+            .from('order_items')
+            .select(`id,${itemColumns},orders!inner(status)`)
+            .eq('organization_id', organizationId!)
+            .in('item_type', ['product', 'service'])
+            .eq('status', 'active')
+            .in('orders.status', [...SOLD_ORDER_STATUSES])
+            .order('id')
+            .limit(PAGE_SIZE)
+          if (lastId) query = query.gt('id', lastId)
+          const { data, error } = await query
+          if (error) throw toServerError(error)
+          const page = (data ?? []) as unknown as Array<SoldItem & { id: string }>
+          items.push(...page)
+          if (page.length < PAGE_SIZE) break
+          lastId = page[page.length - 1]!.id
+        }
+      } else {
+        const orderIds = await fetchSoldOrderIds(organizationId!, dateStart, dateEnd, timeZone)
+        if (!orderIds.length) return [] as ProductProfitRow[]
+        const chunks = await mapWithConcurrency(chunkValues(orderIds), PARALLEL_REQUESTS, (chunk) =>
+          fetchAllPages<SoldItem>(() =>
+            supabase
+              .from('order_items')
+              .select(itemColumns)
+              .eq('organization_id', organizationId!)
+              .in('item_type', ['product', 'service'])
+              .eq('status', 'active')
+              .in('order_id', chunk)
+              .order('id'),
+          ),
+        )
+        items = chunks.flat()
       }
 
-      const rows = new Map<string, ProductProfitRow>()
+      const rows = new Map<string, ProductProfitRow & { orderIds: Set<string> }>()
       for (const item of items) {
         const matchedService = item.item_type === 'service'
-          ? (services ?? []).find((service) => service.id === item.service_id)
+          ? (item.service_id ? serviceById.get(item.service_id) : undefined)
           : serviceByName.get(normalizeCatalogName(item.name_snapshot))
-            ?? (isTeaName(item.name_snapshot) && teaServices.length === 1 ? teaServices[0] : undefined)
-            ?? (isHookahName(item.name_snapshot) && hookahServices.length === 1 ? hookahServices[0] : undefined)
-        const itemType = matchedService ? 'service' : 'product'
+        const isService = item.item_type === 'service' || Boolean(matchedService)
         const productId = matchedService
           ? `service:${matchedService.id}`
-          : item.product_id
-            ? `product:${item.product_id}`
-            : `product-snapshot:${normalizeCatalogName(item.name_snapshot)}`
+          : isService
+            ? `service-snapshot:${normalizeCatalogName(item.name_snapshot)}`
+            : item.product_id
+              ? `product:${item.product_id}`
+              : `product-snapshot:${normalizeCatalogName(item.name_snapshot)}`
         const current = rows.get(productId) ?? {
           productId,
-          itemType,
+          itemType: isService ? 'service' : 'product',
           name: matchedService?.name ?? item.name_snapshot,
           imagePath: matchedService?.image_path ?? item.image_path_snapshot,
           quantity: 0,
+          ordersCount: 0,
           revenue: 0,
           cost: 0,
           profit: 0,
+          orderIds: new Set<string>(),
         }
-        current.quantity += item.quantity
-        current.revenue += item.total_price
-        current.cost += itemType === 'service' ? 0 : (item.total_cost_snapshot ?? 0)
+        current.quantity += Number(item.quantity)
+        current.revenue += Number(item.total_price)
+        current.cost += isService ? 0 : Number(item.total_cost_snapshot ?? 0)
         current.profit = current.revenue - current.cost
+        current.orderIds.add(item.order_id)
+        current.ordersCount = current.orderIds.size
         rows.set(productId, current)
       }
 
-      return [...rows.values()].sort((first, second) => second.profit - first.profit)
+      return [...rows.values()]
+        .map((row): ProductProfitRow => ({
+          productId: row.productId,
+          itemType: row.itemType,
+          name: row.name,
+          imagePath: row.imagePath,
+          quantity: row.quantity,
+          ordersCount: row.ordersCount,
+          revenue: row.revenue,
+          cost: row.cost,
+          profit: row.profit,
+        }))
+        .sort((first, second) => second.profit - first.profit)
     },
   })
 }

@@ -9,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '../../lib/utils/cn'
 
 type ModalProps = {
@@ -121,7 +122,9 @@ export function Modal({
     }
   }, [requestClose])
 
-  return (
+  // Окно рисуется прямо в <body>: так его не может сдвинуть или обрезать ни один родитель
+  // (анимации, transform, overflow), и оно всегда по центру экрана, а не страницы.
+  return createPortal(
     <ModalCloseContext.Provider value={requestClose}>
       <div
         className={cn(
@@ -145,6 +148,7 @@ export function Modal({
           {children}
         </div>
       </div>
-    </ModalCloseContext.Provider>
+    </ModalCloseContext.Provider>,
+    document.body,
   )
 }

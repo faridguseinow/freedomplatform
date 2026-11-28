@@ -24,7 +24,7 @@ import { useCustomerDebts } from '../../debts/debtsApi'
 import { useCombos } from '../catalog/comboApi'
 import { useInventoryBalances } from '../catalog/inventoryApi'
 import { usePlaces, useProducts, useServices } from '../catalog/catalogApi'
-import { SkeletonStats } from '../../../components/ui/Skeleton'
+import { SkeletonList, SkeletonStats } from '../../../components/ui/Skeleton'
 
 const formatMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
@@ -99,6 +99,9 @@ export function AdminDashboardPage() {
   const [productReportStart, setProductReportStart] = useState(todayDate())
   const [productReportEnd, setProductReportEnd] = useState(todayDate())
   const [selectedProductId, setSelectedProductId] = useState('all')
+  const [productReportType, setProductReportType] = useState<'all' | 'product' | 'service'>('all')
+  const [productReportSort, setProductReportSort] = useState<'profit' | 'revenue' | 'quantity'>('profit')
+  const organizationTimeZone = currentOrganization?.timezone || 'Asia/Baku'
 
   const shifts = shiftsQuery.data ?? []
   const places = placesQuery.data ?? []
@@ -127,11 +130,25 @@ export function AdminDashboardPage() {
     organizationId,
     productReportRange === 'all' ? null : productReportRange === 'today' ? reportBusinessDate : productReportStart,
     productReportRange === 'all' ? null : productReportRange === 'today' ? reportBusinessDate : productReportEnd,
+    organizationTimeZone,
   )
-  const todayProfitQuery = useProductProfitReport(organizationId, reportBusinessDate, reportBusinessDate)
-  const productProfitRows = (productProfitQuery.data ?? []).filter(
-    (row) => selectedProductId === 'all' || row.productId === selectedProductId,
+  const todayProfitQuery = useProductProfitReport(organizationId, reportBusinessDate, reportBusinessDate, organizationTimeZone)
+  const productProfitRows = (productProfitQuery.data ?? [])
+    .filter((row) => selectedProductId === 'all' || row.productId === selectedProductId)
+    .filter((row) => productReportType === 'all' || row.itemType === productReportType)
+    .sort((first, second) => second[productReportSort] - first[productReportSort])
+  const productReportTotals = productProfitRows.reduce(
+    (totals, row) => ({
+      quantity: totals.quantity + row.quantity,
+      revenue: totals.revenue + row.revenue,
+      cost: totals.cost + row.cost,
+      profit: totals.profit + row.profit,
+    }),
+    { quantity: 0, revenue: 0, cost: 0, profit: 0 },
   )
+  const productReportMaxValue = Math.max(1, ...productProfitRows.map((row) => Math.abs(row[productReportSort])))
+  const formatMargin = (profit: number, revenue: number) =>
+    revenue > 0 ? `${Math.round((profit / revenue) * 100)}%` : '—'
   const todayProfitRows = todayProfitQuery.data ?? []
   const serviceRevenue = todayProfitRows
     .filter((row) => row.itemType === 'service')
@@ -346,29 +363,112 @@ export function AdminDashboardPage() {
               </select>
             </label>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-md border border-slate-200 p-0.5" role="group">
+            {(['all', 'product', 'service'] as const).map((type) => (
+              <button
+                aria-pressed={productReportType === type}
+                className={cn(
+                  'min-h-8 rounded px-3 text-xs font-semibold transition-colors',
+                  productReportType === type ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:bg-slate-100',
+                )}
+                key={type}
+                onClick={() => setProductReportType(type)}
+                type="button"
+              >
+                {t(type === 'all' ? 'dashboard.typeAll' : type === 'product' ? 'dashboard.typeProducts' : 'dashboard.typeServices')}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            {t('dashboard.sortBy')}
+            <select
+              className="min-h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900"
+              onChange={(event) => setProductReportSort(event.target.value as 'profit' | 'revenue' | 'quantity')}
+              value={productReportSort}
+            >
+              <option value="profit">{t('dashboard.sortProfit')}</option>
+              <option value="revenue">{t('dashboard.sortRevenue')}</option>
+              <option value="quantity">{t('dashboard.sortQuantity')}</option>
+            </select>
+          </label>
+        </div>
+
+        {productProfitRows.length ? (
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {[
+              { label: 'dashboard.totalSold', value: formatMoney(productReportTotals.quantity) },
+              { label: 'dashboard.revenue', value: `${formatMoney(productReportTotals.revenue)} ₼` },
+              { label: 'dashboard.cost', value: `${formatMoney(productReportTotals.cost)} ₼` },
+              { label: 'dashboard.totalProfit', value: `${formatMoney(productReportTotals.profit)} ₼`, tone: 'profit' },
+              { label: 'dashboard.margin', value: formatMargin(productReportTotals.profit, productReportTotals.revenue) },
+            ].map((item) => (
+              <div
+                className={cn(
+                  'rounded-md border px-3 py-2',
+                  item.tone === 'profit' ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50',
+                )}
+                key={item.label}
+              >
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{t(item.label)}</dt>
+                <dd className={cn('mt-0.5 text-base font-bold tabular-nums', item.tone === 'profit' ? 'text-emerald-800' : 'text-slate-950')}>
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+
+        {productProfitQuery.isLoading ? <SkeletonList rows={5} /> : (
         <div className="grid gap-2">
-          {productProfitRows.length ? productProfitRows.map((row) => (
-            <article className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-slate-200 p-3" key={row.productId}>
-              <CatalogImage alt={row.name} className="size-11" imagePath={row.imagePath} />
-              <div className="min-w-0">
-                <h4 className="truncate font-medium text-slate-950">{row.name}</h4>
-                <p className="mt-1 text-xs text-slate-500">
-                  {t(row.itemType === 'service' ? 'dashboard.service' : 'dashboard.product')} ·{' '}
-                  {t('dashboard.soldQuantity')}: {formatMoney(row.quantity)} · {t('dashboard.revenue')}: {formatMoney(row.revenue)}
-                  {row.itemType === 'product' ? <> · {t('dashboard.cost')}: {formatMoney(row.cost)}</> : null}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-medium text-slate-500">{t('dashboard.netProfit')}</p>
-                <p className={cn('mt-1 text-lg font-semibold', row.profit >= 0 ? 'text-emerald-700' : 'text-red-700')}>{formatMoney(row.profit)}</p>
-              </div>
-            </article>
-          )) : (
+          {productProfitRows.length ? productProfitRows.map((row) => {
+            const isService = row.itemType === 'service'
+            const share = Math.max(0, Math.min(100, (Math.abs(row[productReportSort]) / productReportMaxValue) * 100))
+            return (
+              <article className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 overflow-hidden rounded-md border border-slate-200 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]" key={row.productId}>
+                <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-emerald-500/10" style={{ width: `${share}%` }} />
+                <CatalogImage alt={row.name} className="relative size-11" imagePath={row.imagePath} />
+                <div className="relative min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h4 className="truncate font-medium text-slate-950">{row.name}</h4>
+                    <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase', isService ? 'bg-cyan-50 text-cyan-800' : 'bg-slate-100 text-slate-600')}>
+                      {t(isService ? 'dashboard.service' : 'dashboard.product')}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    <span className="font-semibold text-slate-800">{t('dashboard.piecesSold', { count: formatMoney(row.quantity) })}</span>
+                    {' · '}{t('dashboard.inOrders', { count: row.ordersCount })}
+                  </p>
+                </div>
+                <dl className="relative col-span-2 grid grid-cols-3 gap-3 text-right text-xs sm:col-span-1 sm:min-w-80">
+                  <div>
+                    <dt className="text-slate-500">{t('dashboard.revenue')}</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatMoney(row.revenue)} ₼</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">{t('dashboard.cost')}</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900" title={isService ? t('dashboard.noCostForServices') : undefined}>
+                      {isService ? '—' : `${formatMoney(row.cost)} ₼`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">{t('dashboard.netProfit')}</dt>
+                    <dd className={cn('mt-0.5 text-sm font-bold tabular-nums', row.profit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
+                      {formatMoney(row.profit)} ₼
+                      <span className="ml-1 text-[10px] font-medium text-slate-500">{isService ? '' : formatMargin(row.profit, row.revenue)}</span>
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            )
+          }) : (
             <div className="rounded-md border border-dashed border-slate-200 px-3 py-6 text-center text-sm text-slate-500">
-              {productProfitQuery.isLoading ? t('dashboard.reportLoading') : t('dashboard.noProductSales')}
+              {t('dashboard.noProductSales')}
             </div>
           )}
         </div>
+        )}
+        <p className="text-[11px] leading-4 text-slate-500">{t('dashboard.reportCountingNote')}</p>
       </section>
 
     </section>

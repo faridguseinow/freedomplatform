@@ -1014,5 +1014,19 @@
   "serverError.timeout": "Server uzun müddət cavab vermir. Yenidən cəhd edin.",
   "serverError.rateLimit": "Həddindən çox sorğu. Bir az gözləyin və yenidən cəhd edin.",
   "serverError.ee598f5a33d": "Təşkilat seçilməyib.",
-  "serverError.e238cdc3952": "Təşkilat seçilməyib."
+  "serverError.e238cdc3952": "Təşkilat seçilməyib.",
+  "dashboard.typeAll": "Hamısı",
+  "dashboard.typeProducts": "Məhsullar",
+  "dashboard.typeServices": "Xidmətlər",
+  "dashboard.sortBy": "Sıralama",
+  "dashboard.sortProfit": "Mənfəətə görə",
+  "dashboard.sortRevenue": "Gəlirə görə",
+  "dashboard.sortQuantity": "Miqdara görə",
+  "dashboard.totalSold": "Satılıb, əd.",
+  "dashboard.totalProfit": "Mənfəət",
+  "dashboard.margin": "Marja",
+  "dashboard.piecesSold": "{{count}} əd.",
+  "dashboard.inOrders": "{{count}} sifarişdə",
+  "dashboard.noCostForServices": "Xidmətlərin maya dəyəri yoxdur: mənfəət gəlirə bərabərdir",
+  "dashboard.reportCountingNote": "Yalnız bağlanmış sifarişlər (ödənilmiş və ya borca yazılmış) bağlandıqları növbənin iş gününə görə sayılır. Açıq və ləğv edilmiş sifarişlər sayılmır. Xidmətlərin maya dəyəri olmadığı üçün onların mənfəəti gəlirə bərabərdir."
 }

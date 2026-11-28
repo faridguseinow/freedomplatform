@@ -130,11 +130,15 @@ button:disabled {
   to { background-color: transparent; }
 }
 
-.animate-fade-in { animation: fp-fade-in 180ms ease-out both; }
-.animate-pop-up { animation: fp-pop-up 160ms var(--ease-out-soft) both; }
-.animate-pop-down { animation: fp-pop-down 160ms var(--ease-out-soft) both; }
-.animate-enter { animation: fp-enter 200ms var(--ease-out-soft) both; }
-.animate-highlight { animation: fp-highlight 900ms ease-out both; }
+/*
+ * fill-mode backwards: после окончания анимация не оставляет transform на элементе.
+ * Иначе элемент становится точкой отсчёта для position: fixed внутри него.
+ */
+.animate-fade-in { animation: fp-fade-in 180ms ease-out backwards; }
+.animate-pop-up { animation: fp-pop-up 160ms var(--ease-out-soft) backwards; }
+.animate-pop-down { animation: fp-pop-down 160ms var(--ease-out-soft) backwards; }
+.animate-enter { animation: fp-enter 200ms var(--ease-out-soft) backwards; }
+.animate-highlight { animation: fp-highlight 900ms ease-out backwards; }
 
 /* Скелетон: мягкий перелив, одинаково виден в светлой и тёмной теме */
 .skeleton {
@@ -197,11 +201,11 @@ button:disabled {
 
 /* Модальные окна: фон проявляется, окно всплывает; на телефоне выезжает снизу */
 .modal-overlay {
-  animation: fp-fade-in 160ms ease-out both;
+  animation: fp-fade-in 160ms ease-out backwards;
 }
 
 .modal-panel > * {
-  animation: fp-modal-in 200ms var(--ease-out-soft) both;
+  animation: fp-modal-in 200ms var(--ease-out-soft) backwards;
 }
 
 .modal-panel[data-align='end'] > * {
@@ -211,7 +215,7 @@ button:disabled {
 @media (max-width: 767px) {
   .modal-panel > *,
   .modal-panel[data-align='end'] > * {
-    animation: fp-sheet-in 240ms var(--ease-out-soft) both;
+    animation: fp-sheet-in 240ms var(--ease-out-soft) backwards;
   }
 }
 
