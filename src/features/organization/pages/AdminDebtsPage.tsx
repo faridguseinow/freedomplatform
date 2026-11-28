@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, HandCoins, Loader2, Pencil, Search, Trash2 } from 'lucide-react'
+import { Archive, Banknote, CreditCard, HandCoins, Loader2, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
@@ -10,9 +10,14 @@ import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import type { CustomerDebtRow, CustomerDebtStatus, PaymentMethod } from '../../../lib/supabase/database.types'
 import { cn } from '../../../lib/utils/cn'
 import { useCustomerDebts, useDebtMutations } from '../../debts/debtsApi'
+import { getRawErrorMessage } from '../../../lib/errors/serverErrors'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 
-type DebtFilter = CustomerDebtStatus | 'all'
+type DebtFilter = CustomerDebtStatus | 'all' | 'archived'
+
+const isArchived = (debt: CustomerDebtRow) => Boolean(debt.archived_at)
+const canBeArchived = (debt: CustomerDebtRow) =>
+  !isArchived(debt) && (debt.status === 'paid' || debt.status === 'written_off')
 
 const formatMoney = (value: number) =>
   `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} AZN`
@@ -53,13 +58,19 @@ export function AdminDebtsPage() {
   const [deleteDebt, setDeleteDebt] = useState<CustomerDebtRow | null>(null)
   const [deleteReason, setDeleteReason] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const debts = useMemo(() => debtsQuery.data ?? [], [debtsQuery.data])
+  const [pageError, setPageError] = useState<string | null>(null)
+  const [archivePendingId, setArchivePendingId] = useState<string | null>(null)
+  const allDebts = useMemo(() => debtsQuery.data ?? [], [debtsQuery.data])
+  // Архивные долги не показываются в общих списках и не входят в суммы.
+  const debts = useMemo(() => allDebts.filter((debt) => !isArchived(debt)), [allDebts])
+  const archivedDebts = useMemo(() => allDebts.filter(isArchived), [allDebts])
   const today = new Date().toISOString().slice(0, 10)
 
   const visibleDebts = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return debts.filter((debt) => {
-      if (filter !== 'all' && debt.status !== filter) return false
+    const source = filter === 'archived' ? archivedDebts : debts
+    return source.filter((debt) => {
+      if (filter !== 'all' && filter !== 'archived' && debt.status !== filter) return false
       if (!needle) return true
       return [debt.customer_name, debt.customer_phone, String(debt.order_number_snapshot), debt.comment]
         .filter(Boolean)
@@ -67,7 +78,7 @@ export function AdminDebtsPage() {
         .toLowerCase()
         .includes(needle)
     })
-  }, [debts, filter, search])
+  }, [archivedDebts, debts, filter, search])
 
   const summary = useMemo(() => ({
     outstanding: debts.reduce((sum, debt) => sum + Number(debt.balance_amount), 0),
@@ -147,6 +158,46 @@ export function AdminDebtsPage() {
     }
   }
 
+  const toggleArchive = async (debt: CustomerDebtRow) => {
+    setPageError(null)
+    setArchivePendingId(debt.id)
+    try {
+      if (isArchived(debt)) await debtMutations.unarchive.mutateAsync(debt.id)
+      else await debtMutations.archive.mutateAsync(debt.id)
+    } catch (nextError) {
+      setPageError(
+        getRawErrorMessage(nextError).includes('archive_customer_debt')
+          ? t('debt.archiveNeedsSql')
+          : nextError instanceof Error ? nextError.message : t('debt.archiveNeedsSql'),
+      )
+    } finally {
+      setArchivePendingId(null)
+    }
+  }
+
+  const archiveButton = (debt: CustomerDebtRow, withLabel = false) => {
+    const archived = isArchived(debt)
+    if (!archived && !canBeArchived(debt)) return null
+    const label = t(archived ? 'debt.unarchive' : 'debt.archive')
+    return (
+      <Button
+        aria-label={label}
+        className={withLabel ? 'gap-2' : 'size-9 min-h-9 px-0'}
+        disabled={archivePendingId === debt.id}
+        onClick={(event) => {
+          event.stopPropagation()
+          void toggleArchive(debt)
+        }}
+        title={label}
+        type="button"
+        variant="secondary"
+      >
+        {archivePendingId === debt.id ? <Loader2 className="size-4 animate-spin" /> : archived ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}
+        {withLabel ? label : null}
+      </Button>
+    )
+  }
+
   const adminOrderPath = (orderId: string) =>
     getTenantRoutePath(`/admin/orders/${orderId}`, currentOrganization?.slug)
 
@@ -183,8 +234,24 @@ export function AdminDebtsPage() {
               {item === 'all' ? t('debt.all') : t(statusKey[item])}
             </button>
           ))}
+          <button
+            className={cn(
+              'inline-flex min-h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium',
+              filter === 'archived' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600',
+            )}
+            onClick={() => setFilter('archived')}
+            type="button"
+          >
+            <Archive className="size-4" />
+            {t('debt.archiveTab')}
+            <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">{archivedDebts.length}</span>
+          </button>
         </div>
       </div>
+
+      {pageError ? (
+        <div className="animate-enter rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{pageError}</div>
+      ) : null}
 
       {debtsQuery.isLoading ? (
         <SkeletonList />
@@ -212,7 +279,7 @@ export function AdminDebtsPage() {
                       <tr className="cursor-pointer hover:bg-slate-50" key={debt.id} onClick={() => active && openEdit(debt)}>
                         <td className="px-3 py-3"><p className="font-semibold text-slate-950">{debt.customer_name}</p><p className="mt-0.5 text-xs text-slate-500">{debt.customer_phone}</p></td>
                         <td className="px-3 py-3"><Link className="font-medium text-emerald-700 hover:underline" onClick={(event) => event.stopPropagation()} to={adminOrderPath(debt.order_id)}>#{debt.order_number_snapshot}</Link></td>
-                        <td className="px-3 py-3"><span className={cn('rounded-md px-2 py-1 text-xs font-semibold', statusClass[debt.status])}>{t(statusKey[debt.status])}</span></td>
+                        <td className="px-3 py-3"><span className={cn('rounded-md px-2 py-1 text-xs font-semibold', statusClass[debt.status])}>{t(statusKey[debt.status])}</span>{debt.archived_at ? <p className="mt-1 text-[11px] text-slate-500">{t('debt.archivedOn', { date: formatDate(debt.archived_at.slice(0, 10)) })}</p> : null}</td>
                         <td className="whitespace-nowrap px-3 py-3 text-slate-700">{formatDate(debt.incurred_on)}</td>
                         <td className={cn('whitespace-nowrap px-3 py-3', overdue ? 'font-semibold text-red-700' : 'text-slate-700')}>{formatDate(debt.due_on)}</td>
                         <td className="whitespace-nowrap px-3 py-3 text-right"><p className="font-semibold text-slate-950">{formatMoney(debt.balance_amount)}</p><p className="text-xs text-slate-500">{formatMoney(debt.paid_amount)} / {formatMoney(debt.original_amount)}</p></td>
@@ -220,6 +287,7 @@ export function AdminDebtsPage() {
                           {active ? <Button aria-label={t('debt.edit')} className="size-9 min-h-9 px-0" onClick={(event) => { event.stopPropagation(); openEdit(debt) }} type="button" variant="secondary"><Pencil className="size-4" /></Button> : null}
                           {active ? <Button aria-label={t('debt.receivePayment')} className="size-9 min-h-9 px-0" onClick={(event) => { event.stopPropagation(); openPayment(debt) }} type="button"><HandCoins className="size-4" /></Button> : null}
                           {active && debt.paid_amount <= 0 ? <Button aria-label={t('debt.delete')} className="size-9 min-h-9 px-0" onClick={(event) => { event.stopPropagation(); openDelete(debt) }} type="button" variant="danger"><Trash2 className="size-4" /></Button> : null}
+                          {archiveButton(debt)}
                         </div></td>
                       </tr>
                     )
@@ -238,6 +306,8 @@ export function AdminDebtsPage() {
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="truncate font-semibold text-slate-950">{debt.customer_name}</h3><a className="mt-1 block text-sm text-slate-600" href={`tel:${debt.customer_phone}`}>{debt.customer_phone}</a></div><span className={cn('shrink-0 rounded-md px-2 py-1 text-xs font-semibold', statusClass[debt.status])}>{t(statusKey[debt.status])}</span></div>
                   <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs uppercase text-slate-500">{t('debt.order')}</p><Link className="mt-1 inline-block font-medium text-emerald-700" to={adminOrderPath(debt.order_id)}>#{debt.order_number_snapshot}</Link></div><div><p className="text-xs uppercase text-slate-500">{t('debt.remaining')}</p><p className="mt-1 font-semibold text-slate-950">{formatMoney(debt.balance_amount)}</p></div><div><p className="text-xs uppercase text-slate-500">{t('debt.incurredOn')}</p><p className="mt-1 text-slate-700">{formatDate(debt.incurred_on)}</p></div><div><p className="text-xs uppercase text-slate-500">{t('debt.dueOn')}</p><p className={cn('mt-1', overdue ? 'font-semibold text-red-700' : 'text-slate-700')}>{formatDate(debt.due_on)}</p></div></div>
                   {debt.comment ? <p className="text-sm text-slate-500">{debt.comment}</p> : null}
+                  {debt.archived_at ? <p className="text-xs text-slate-500">{t('debt.archivedOn', { date: formatDate(debt.archived_at.slice(0, 10)) })}</p> : null}
+                  {archiveButton(debt, true)}
                   {active ? <div className="grid grid-cols-3 gap-2"><Button onClick={() => openEdit(debt)} type="button" variant="secondary"><Pencil className="size-4" /><span className="sr-only">{t('debt.edit')}</span></Button><Button onClick={() => openPayment(debt)} type="button"><HandCoins className="size-4" /><span className="sr-only">{t('debt.receivePayment')}</span></Button><Button disabled={debt.paid_amount > 0} onClick={() => openDelete(debt)} title={debt.paid_amount > 0 ? t('debt.cannotDeletePaid') : t('debt.delete')} type="button" variant="danger"><Trash2 className="size-4" /><span className="sr-only">{t('debt.delete')}</span></Button></div> : null}
                 </article>
               )
@@ -245,7 +315,7 @@ export function AdminDebtsPage() {
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-sm text-slate-500">{t('debt.noRows')}</div>
+        <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-sm text-slate-500">{t(filter === 'archived' ? 'debt.archiveEmpty' : 'debt.noRows')}</div>
       )}
 
       {editDebt ? (

@@ -1028,5 +1028,17 @@
   "dashboard.piecesSold": "{{count}} əd.",
   "dashboard.inOrders": "{{count}} sifarişdə",
   "dashboard.noCostForServices": "Xidmətlərin maya dəyəri yoxdur: mənfəət gəlirə bərabərdir",
-  "dashboard.reportCountingNote": "Yalnız bağlanmış sifarişlər (ödənilmiş və ya borca yazılmış) bağlandıqları növbənin iş gününə görə sayılır. Açıq və ləğv edilmiş sifarişlər sayılmır. Xidmətlərin maya dəyəri olmadığı üçün onların mənfəəti gəlirə bərabərdir."
+  "dashboard.reportCountingNote": "Yalnız bağlanmış sifarişlər (ödənilmiş və ya borca yazılmış) bağlandıqları növbənin iş gününə görə sayılır. Açıq və ləğv edilmiş sifarişlər sayılmır. Xidmətlərin maya dəyəri olmadığı üçün onların mənfəəti gəlirə bərabərdir.",
+  "serverError.e2e58ed500f": "Borcları yalnız administrator arxivləşdirə bilər.",
+  "serverError.e45028ffec2": "Yalnız tam ödənilmiş borcu arxivə göndərmək olar.",
+  "serverError.e0230b05e84": "Borc artıq arxivdədir.",
+  "serverError.ef0dddef308": "Borc arxivdə deyil.",
+  "debt.archive": "Arxivə göndər",
+  "debt.unarchive": "Arxivdən çıxar",
+  "debt.archiveTab": "Arxiv",
+  "debt.archiveEmpty": "Arxivdə hələ borc yoxdur.",
+  "debt.archivedOn": "{{date}} tarixindən arxivdə",
+  "debt.archiveNeedsSql": "Borcların arxivi bazada hələ qoşulmayıb. Arxiv üçün SQL skriptini tətbiq etmək lazımdır.",
+  "activity.action.debtArchived": "borcu arxivə göndərdi",
+  "activity.action.debtUnarchived": "borcu arxivdən çıxardı"
 }

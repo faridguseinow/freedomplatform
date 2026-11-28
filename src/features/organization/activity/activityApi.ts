@@ -100,6 +100,8 @@ const actionLabels: Record<string, string> = {
   'debt.payment_received': 'activity.action.debtPaymentReceived',
   'debt.updated': 'activity.action.debtUpdated',
   'debt.deleted': 'activity.action.debtDeleted',
+  'debt.archived': 'activity.action.debtArchived',
+  'debt.unarchived': 'activity.action.debtUnarchived',
   'shift.opened': 'открыл смену',
   'shift.closed': 'закрыл смену',
   'shift.cash_shortage': 'зафиксировал недостачу',

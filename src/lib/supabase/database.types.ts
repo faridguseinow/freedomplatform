@@ -673,6 +673,8 @@ export type CustomerDebtRow = {
   created_at: string
   paid_at: string | null
   updated_at: string
+  /** Появляется после SQL-скрипта архива долгов; до него поле отсутствует. */
+  archived_at?: string | null
 }
 
 export type CustomerDebtPaymentRow = {
@@ -1528,6 +1530,18 @@ export type Database = {
           target_reason: string
         }
         Returns: string
+      }
+      archive_customer_debt: {
+        Args: {
+          target_debt_id: string
+        }
+        Returns: CustomerDebtRow
+      }
+      unarchive_customer_debt: {
+        Args: {
+          target_debt_id: string
+        }
+        Returns: CustomerDebtRow
       }
       resolve_organization_login: {
         Args: {

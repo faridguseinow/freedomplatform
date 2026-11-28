@@ -2,6 +2,10 @@
 /* Ключ перевода лежит в locales/manual.*.json и en.json (serverError.*). */
 
 export const SERVER_ERROR_EXACT: Record<string, string> = {
+  "Debt is not archived.": "serverError.ef0dddef308",
+  "Debt is already archived.": "serverError.e0230b05e84",
+  "Only paid debts can be archived.": "serverError.e45028ffec2",
+  "Only organization admins can archive debts.": "serverError.e2e58ed500f",
   "Organization is not selected.": "serverError.e238cdc3952",
   "Organization is required.": "serverError.ee598f5a33d",
   "A debt with received payments cannot be deleted.": "serverError.ecb2ba67b69",

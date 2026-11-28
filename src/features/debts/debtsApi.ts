@@ -11,14 +11,21 @@ export function useCustomerDebts(organizationId: string | null) {
     enabled: Boolean(organizationId),
     queryKey: ['customer-debts', organizationId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('customer_debts')
-        .select(debtSelect)
-        .eq('organization_id', organizationId!)
-        .order('created_at', { ascending: false })
+      const load = (columns: string) =>
+        supabase
+          .from('customer_debts')
+          .select(columns)
+          .eq('organization_id', organizationId!)
+          .order('created_at', { ascending: false })
 
+      // Поле архива появляется после SQL-скрипта; до этого читаем без него.
+      const withArchive = await load(`${debtSelect},archived_at`)
+      if (!withArchive.error) return withArchive.data as unknown as CustomerDebtRow[]
+      if (!withArchive.error.message.includes('archived_at')) throw toServerError(withArchive.error)
+
+      const { data, error } = await load(debtSelect)
       if (error) throw toServerError(error)
-      return data as CustomerDebtRow[]
+      return data as unknown as CustomerDebtRow[]
     },
   })
 }
@@ -123,5 +130,23 @@ export function useDebtMutations(organizationId: string | null) {
     onSuccess: refresh,
   })
 
-  return { create, receivePayment, update, remove }
+  const archive = useMutation({
+    mutationFn: async (debtId: string) => {
+      const { data, error } = await supabase.rpc('archive_customer_debt', { target_debt_id: debtId })
+      if (error) throw toServerError(error)
+      return data as CustomerDebtRow
+    },
+    onSuccess: refresh,
+  })
+
+  const unarchive = useMutation({
+    mutationFn: async (debtId: string) => {
+      const { data, error } = await supabase.rpc('unarchive_customer_debt', { target_debt_id: debtId })
+      if (error) throw toServerError(error)
+      return data as CustomerDebtRow
+    },
+    onSuccess: refresh,
+  })
+
+  return { create, receivePayment, update, remove, archive, unarchive }
 }

@@ -421,5 +421,9 @@
   "serverError.timeout": "The server took too long to respond. Try again.",
   "serverError.rateLimit": "Too many requests. Wait a moment and try again.",
   "serverError.ee598f5a33d": "Organization is required.",
-  "serverError.e238cdc3952": "Organization is not selected."
+  "serverError.e238cdc3952": "Organization is not selected.",
+  "serverError.e2e58ed500f": "Only organization admins can archive debts.",
+  "serverError.e45028ffec2": "Only paid debts can be archived.",
+  "serverError.e0230b05e84": "Debt is already archived.",
+  "serverError.ef0dddef308": "Debt is not archived."
 }
