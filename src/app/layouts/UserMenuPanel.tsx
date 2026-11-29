@@ -2,6 +2,7 @@ import { ArrowLeft, Building2, CircleHelp, Languages, LayoutDashboard, LogOut } 
 import { forwardRef, type ReactNode } from 'react'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { ThemeToggle } from '../../components/common/ThemeToggle'
+import { AccentColorDots } from '../../components/common/AccentColorPicker'
 import { SessionAlarmSetting } from '../../features/employee/workspace/SessionAlarmSetting'
 import { useI18n } from '../../lib/i18n/I18nContext'
 import { cn } from '../../lib/utils/cn'
@@ -96,6 +97,7 @@ export const UserMenuPanel = forwardRef<HTMLDivElement, UserMenuPanelProps>(func
             <LanguageSwitcher className="shrink-0 shadow-none" />
           </div>
           <ThemeToggle className="w-full border-0 bg-transparent px-1.5 shadow-none hover:bg-slate-100" />
+          <AccentColorDots />
           <SessionAlarmSetting />
         </div>
       ) : null}

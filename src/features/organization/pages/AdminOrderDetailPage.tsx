@@ -76,7 +76,7 @@ const sessionStatusLabel: Record<TimedSessionStatus, string> = {
 
 const statusTone = (status: string) => cn(
   'inline-flex w-fit rounded-full px-2.5 py-1 text-xs font-semibold',
-  ['active', 'completed', 'consumed', 'paid'].includes(status) && 'bg-emerald-50 text-emerald-700',
+  ['active', 'completed', 'consumed', 'paid'].includes(status) && 'bg-success-50 text-success-700',
   ['pending', 'removal_requested', 'waiting_payment'].includes(status) && 'bg-amber-50 text-amber-700',
   status === 'moved' && 'bg-blue-50 text-blue-700',
   ['removed', 'cancelled', 'refunded'].includes(status) && 'bg-red-50 text-red-700',

@@ -613,7 +613,7 @@ export function EmployeeShiftPage() {
               <div
                 className={cn(
                   'grid gap-1 px-2 py-2.5',
-                  varianceTone === 'ok' && 'bg-emerald-50',
+                  varianceTone === 'ok' && 'bg-success-50',
                   varianceTone === 'short' && 'bg-red-50',
                   varianceTone === 'over' && 'bg-amber-50',
                   varianceTone === 'idle' && 'bg-slate-50',
@@ -623,7 +623,7 @@ export function EmployeeShiftPage() {
                 <strong
                   className={cn(
                     'text-sm tabular-nums',
-                    varianceTone === 'ok' && 'text-emerald-800',
+                    varianceTone === 'ok' && 'text-success-800',
                     varianceTone === 'short' && 'text-red-700',
                     varianceTone === 'over' && 'text-amber-800',
                     varianceTone === 'idle' && 'text-slate-500',

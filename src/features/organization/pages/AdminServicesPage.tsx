@@ -69,7 +69,7 @@ const statusLabel: Record<CatalogItemStatus, string> = {
 }
 
 const statusClass: Record<CatalogItemStatus, string> = {
-  active: 'bg-emerald-50 text-emerald-800',
+  active: 'bg-success-50 text-success-800',
   inactive: 'bg-amber-50 text-amber-800',
   archived: 'bg-slate-100 text-slate-600',
 }

@@ -176,11 +176,11 @@ export function PlatformFinanceOrganizationPage() {
         </div>
         <div className="rounded-md border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium uppercase text-slate-500">{t('platformFinance.profit')}</p>
-          <p className="mt-2 text-xl font-semibold text-emerald-700">{money(displayedProfit)}</p>
+          <p className="mt-2 text-xl font-semibold text-success-700">{money(displayedProfit)}</p>
         </div>
         <div className="rounded-md border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium uppercase text-slate-500">Оплачено платформе</p>
-          <p className="mt-2 text-xl font-semibold text-emerald-700">{money(displayedPlatformPaid)}</p>
+          <p className="mt-2 text-xl font-semibold text-success-700">{money(displayedPlatformPaid)}</p>
         </div>
       </div>
 

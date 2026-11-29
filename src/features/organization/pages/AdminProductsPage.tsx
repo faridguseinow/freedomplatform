@@ -56,7 +56,7 @@ const statusLabel: Record<CatalogItemStatus, string> = {
 }
 
 const statusClass: Record<CatalogItemStatus, string> = {
-  active: 'bg-emerald-50 text-emerald-800',
+  active: 'bg-success-50 text-success-800',
   inactive: 'bg-amber-50 text-amber-800',
   archived: 'bg-slate-100 text-slate-600',
 }
@@ -410,7 +410,7 @@ export function AdminProductsPage() {
                   <span className="text-lg font-bold leading-none text-emerald-900">{formatPrice(product.sale_price)}</span>
                 </div>
                 {getMarginPercent(product.sale_price, product.purchase_price) !== null ? (
-                  <span className="flex items-center gap-1 rounded bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800" title={t('productCard.margin')}>
+                  <span className="flex items-center gap-1 rounded bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-success-800" title={t('productCard.margin')}>
                     <TrendingUp aria-hidden="true" className="size-3" />+{getMarginPercent(product.sale_price, product.purchase_price)}%
                   </span>
                 ) : null}

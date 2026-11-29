@@ -105,7 +105,7 @@ export function AdminInventoryDocumentsPage() {
         </p>
       </header>
 
-      {successMessage ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{successMessage}</div> : null}
+      {successMessage ? <div className="rounded-md border border-success-200 bg-success-50 px-3 py-2 text-sm text-success-800">{successMessage}</div> : null}
       {pageError ? <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{pageError}</div> : null}
 
       {documentsQuery.isLoading ? (

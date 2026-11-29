@@ -1,6 +1,7 @@
 import { Building2, CheckCircle2, Clock3, Coins, Languages, Palette } from 'lucide-react'
 import { useState } from 'react'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
+import { AccentColorPicker } from '../../../components/common/AccentColorPicker'
 import { Input } from '../../../components/ui/Input'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import {
@@ -105,6 +106,10 @@ export function PlatformSettingsPage() {
               <span className="text-xs font-normal leading-5 text-slate-500">
                 {t('platformSettings.appearanceHint')}
               </span>
+            </div>
+
+            <div className="sm:col-span-2">
+              <AccentColorPicker />
             </div>
           </div>
         </SettingsSection>

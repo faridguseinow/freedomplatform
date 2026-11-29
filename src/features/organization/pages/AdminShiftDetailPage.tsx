@@ -343,7 +343,7 @@ function StatCard({ icon: Icon, label, tone = 'default', value }: StatCardProps)
       className={cn(
         'rounded-lg border bg-white p-4 shadow-sm',
         tone === 'default' && 'border-slate-200',
-        tone === 'success' && 'border-emerald-200 bg-emerald-50/40',
+        tone === 'success' && 'border-success-200 bg-success-50/40',
         tone === 'warning' && 'border-amber-200 bg-amber-50/40',
         tone === 'danger' && 'border-red-200 bg-red-50/40',
       )}
@@ -360,7 +360,7 @@ function StatCard({ icon: Icon, label, tone = 'default', value }: StatCardProps)
 const statusTone = (status: string) =>
   cn(
     'inline-flex rounded-md px-2 py-1 text-xs font-semibold',
-    (status === 'paid' || status === 'completed' || status === 'closed') && 'bg-emerald-50 text-emerald-800',
+    (status === 'paid' || status === 'completed' || status === 'closed') && 'bg-success-50 text-success-800',
     (status === 'open' || status === 'active') && 'bg-cyan-50 text-cyan-800',
     (status === 'waiting_payment' || status === 'pending' || status === 'closing') && 'bg-amber-50 text-amber-800',
     status === 'moved' && 'bg-blue-50 text-blue-700',

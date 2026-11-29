@@ -131,7 +131,7 @@ const statusLabel: Record<OrganizationRow['status'], string> = {
 }
 
 const statusClass: Record<OrganizationRow['status'], string> = {
-  active: 'bg-emerald-50 text-emerald-800',
+  active: 'bg-success-50 text-success-800',
   suspended: 'bg-amber-50 text-amber-800',
   archived: 'bg-slate-100 text-slate-600',
 }

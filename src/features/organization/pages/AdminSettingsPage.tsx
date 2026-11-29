@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '../../../components/common/EmptyState'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
+import { AccentColorPicker } from '../../../components/common/AccentColorPicker'
 import { Button } from '../../../components/ui/Button'
 import { useAuth } from '../../../hooks/useAuth'
 import { useI18n } from '../../../lib/i18n/I18nContext'
@@ -131,6 +132,8 @@ export function AdminSettingsPage() {
           <span>{t('theme.appearance')}</span>
           <ThemeToggle />
         </div>
+
+        <AccentColorPicker />
       </article>
 
       <article className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5">

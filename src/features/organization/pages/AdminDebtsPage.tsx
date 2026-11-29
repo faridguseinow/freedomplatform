@@ -30,7 +30,7 @@ const formatDate = (value: string | null) =>
 const statusClass: Record<CustomerDebtStatus, string> = {
   open: 'bg-red-50 text-red-700',
   partial: 'bg-amber-50 text-amber-800',
-  paid: 'bg-emerald-50 text-emerald-800',
+  paid: 'bg-success-50 text-success-800',
   written_off: 'bg-slate-100 text-slate-600',
 }
 

@@ -313,7 +313,7 @@ export function AdminShiftsPage() {
                 <span className="mt-1 block text-xs text-slate-500">{t('shifts.shiftsInPeriod', { count: shiftsCount })}</span>
               </span>
               <span className="shrink-0 text-right">
-                <span className="block text-sm font-semibold text-emerald-800">{formatMoney(totalRevenue)}</span>
+                <span className="block text-sm font-semibold text-success-800">{formatMoney(totalRevenue)}</span>
                 <span className="mt-1 block text-xs text-slate-500">{t('shifts.closedPeriod')}</span>
               </span>
             </button>

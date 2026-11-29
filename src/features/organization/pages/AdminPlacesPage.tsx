@@ -833,7 +833,7 @@ const PlaceCard = memo(function PlaceCard({ categoryName, isBusy, onArchive, onE
             {placeTypeLabel[place.type]}{place.custom_type_name ? ` · ${place.custom_type_name}` : ''}
           </p>
         </div>
-        <span className={cn('shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium', isVisible ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600')}>
+        <span className={cn('shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium', isVisible ? 'bg-success-50 text-success-800' : 'bg-slate-100 text-slate-600')}>
           {isVisible ? t('placeCard.visible') : t('placeCard.hidden')}
         </span>
       </div>

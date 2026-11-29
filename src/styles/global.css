@@ -1,5 +1,97 @@
 @import "tailwindcss";
 
+/*
+ * Смысловой зелёный (оплачено, свободно, прибыль, успех): `success-*`.
+ * Это исходный зелёный платформы, он НЕ меняется вместе с акцентом.
+ */
+@theme {
+  --color-success-50: oklch(97.9% 0.021 166.113);
+  --color-success-100: oklch(95% 0.052 163.051);
+  --color-success-200: oklch(90.5% 0.093 164.15);
+  --color-success-300: oklch(84.5% 0.143 164.978);
+  --color-success-400: oklch(76.5% 0.177 163.223);
+  --color-success-500: oklch(69.6% 0.17 162.48);
+  --color-success-600: oklch(59.6% 0.145 163.225);
+  --color-success-700: oklch(50.8% 0.118 165.612);
+  --color-success-800: oklch(43.2% 0.095 166.913);
+  --color-success-900: oklch(37.8% 0.077 168.94);
+  --color-success-950: oklch(26.2% 0.051 172.552);
+}
+
+/*
+ * Акцентный цвет платформы. Классы `emerald-*` = цвет платформы:
+ * при выборе другого акцента их значения подменяются здесь, компоненты не меняются.
+ */
+:root[data-accent='amber'],
+:root.theme-dark[data-accent='amber'] {
+  --color-emerald-50: oklch(98.7% 0.022 95.277);
+  --color-emerald-100: oklch(96.2% 0.059 95.617);
+  --color-emerald-200: oklch(92.4% 0.12 95.746);
+  --color-emerald-300: oklch(87.9% 0.169 91.605);
+  --color-emerald-400: oklch(82.8% 0.189 84.429);
+  --color-emerald-500: oklch(76.9% 0.188 70.08);
+  --color-emerald-600: oklch(66.6% 0.179 58.318);
+  --color-emerald-700: oklch(55.5% 0.163 48.998);
+  --color-emerald-800: oklch(47.3% 0.137 46.201);
+  --color-emerald-900: oklch(41.4% 0.112 45.904);
+  --color-emerald-950: oklch(27.9% 0.077 45.635);
+  --theme-accent: #b45309;
+  --theme-accent-hover: #92400e;
+  --theme-accent-soft: #33240f;
+  --theme-hover: #2d2516;
+  --theme-hover-accent: #3a2a12;
+  --accent-dark-text: #fbbf24;
+  --accent-dark-border: #7a5a1e;
+  --accent-dark-border-hover: #b7832a;
+}
+
+:root[data-accent='blue'],
+:root.theme-dark[data-accent='blue'] {
+  --color-emerald-50: oklch(97% 0.014 254.604);
+  --color-emerald-100: oklch(93.2% 0.032 255.585);
+  --color-emerald-200: oklch(88.2% 0.059 254.128);
+  --color-emerald-300: oklch(80.9% 0.105 251.813);
+  --color-emerald-400: oklch(70.7% 0.165 254.624);
+  --color-emerald-500: oklch(62.3% 0.214 259.815);
+  --color-emerald-600: oklch(54.6% 0.245 262.881);
+  --color-emerald-700: oklch(48.8% 0.243 264.376);
+  --color-emerald-800: oklch(42.4% 0.199 265.638);
+  --color-emerald-900: oklch(37.9% 0.146 265.522);
+  --color-emerald-950: oklch(28.2% 0.091 267.935);
+  --theme-accent: #1d4ed8;
+  --theme-accent-hover: #1e40af;
+  --theme-accent-soft: #142540;
+  --theme-hover: #1a2638;
+  --theme-hover-accent: #1a2d4d;
+  --accent-dark-text: #60a5fa;
+  --accent-dark-border: #2f4f86;
+  --accent-dark-border-hover: #3f6fc0;
+}
+
+:root[data-accent='violet'],
+:root.theme-dark[data-accent='violet'] {
+  --color-emerald-50: oklch(96.9% 0.016 293.756);
+  --color-emerald-100: oklch(94.3% 0.029 294.588);
+  --color-emerald-200: oklch(89.4% 0.057 293.283);
+  --color-emerald-300: oklch(81.1% 0.111 293.571);
+  --color-emerald-400: oklch(70.2% 0.183 293.541);
+  --color-emerald-500: oklch(60.6% 0.25 292.717);
+  --color-emerald-600: oklch(54.1% 0.281 293.009);
+  --color-emerald-700: oklch(49.1% 0.27 292.581);
+  --color-emerald-800: oklch(43.2% 0.232 292.759);
+  --color-emerald-900: oklch(38% 0.189 293.745);
+  --color-emerald-950: oklch(28.3% 0.141 291.089);
+  --theme-accent: #6d28d9;
+  --theme-accent-hover: #5b21b6;
+  --theme-accent-soft: #241a3d;
+  --theme-hover: #231f36;
+  --theme-hover-accent: #2c2147;
+  --accent-dark-text: #a78bfa;
+  --accent-dark-border: #5b4690;
+  --accent-dark-border-hover: #7c5fc4;
+}
+
+
 :root {
   --theme-accent: #047857;
   --theme-background: #f6f8fb;
@@ -25,6 +117,9 @@
   --theme-accent: #047857;
   --theme-accent-hover: #065f46;
   --theme-accent-soft: #102f26;
+  --accent-dark-text: #34d399;
+  --accent-dark-border: #2f765d;
+  --accent-dark-border-hover: #2f9b74;
   --theme-background: #15181f;
   --theme-border: #353d49;
   --theme-surface: #1d222b;
@@ -132,7 +227,7 @@ button:disabled {
 }
 
 @keyframes fp-highlight {
-  from { background-color: rgb(16 185 129 / 0.22); }
+  from { background-color: color-mix(in oklch, var(--color-emerald-500) 22%, transparent); }
   to { background-color: transparent; }
 }
 
@@ -353,12 +448,37 @@ button:disabled {
   background-color: var(--theme-accent-soft);
 }
 
+.theme-dark .bg-success-50,
+.theme-dark .bg-success-50\/70,
+.theme-dark .bg-success-50\/60,
+.theme-dark .bg-success-50\/50,
+.theme-dark .bg-success-50\/40,
+.theme-dark .bg-success-100 {
+  background-color: #102f26;
+}
+
+.theme-dark .text-success-700,
+.theme-dark .text-success-800,
+.theme-dark .text-success-900 {
+  color: #34d399;
+}
+
+.theme-dark .border-success-100,
+.theme-dark .border-success-200,
+.theme-dark .border-success-300 {
+  border-color: #2f765d;
+}
+
+.theme-dark .ring-success-100 {
+  --tw-ring-color: #102f26;
+}
+
 .theme-dark .bg-emerald-500 {
-  background-color: #10b981;
+  background-color: var(--color-emerald-500);
 }
 
 .theme-dark .bg-emerald-600 {
-  background-color: #059669;
+  background-color: var(--color-emerald-600);
 }
 
 .theme-dark .bg-emerald-700 {
@@ -377,7 +497,7 @@ button:disabled {
 .theme-dark .text-emerald-800,
 .theme-dark .text-emerald-900,
 .theme-dark .text-emerald-950 {
-  color: #34d399;
+  color: var(--accent-dark-text);
 }
 
 .theme-dark .border-emerald-100,
@@ -387,7 +507,7 @@ button:disabled {
 .theme-dark .border-emerald-500,
 .theme-dark .border-emerald-600,
 .theme-dark .border-emerald-700 {
-  border-color: #2f765d;
+  border-color: var(--accent-dark-border);
 }
 
 .theme-dark .bg-cyan-50,
@@ -538,7 +658,7 @@ button:disabled {
 .theme-dark .hover\:border-emerald-200:hover,
 .theme-dark .hover\:border-emerald-300:hover,
 .theme-dark .hover\:border-emerald-400:hover {
-  border-color: #2f9b74;
+  border-color: var(--accent-dark-border-hover);
 }
 
 .theme-dark .focus-visible\:ring-emerald-700:focus-visible,

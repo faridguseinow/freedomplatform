@@ -53,7 +53,7 @@ function StatCard({ description, label, to, tone = 'default', value }: StatCardP
   const className = cn(
     'rounded-lg border bg-white p-3 shadow-sm sm:p-4',
     tone === 'default' && 'border-slate-200',
-    tone === 'success' && 'border-emerald-200 bg-emerald-50/40',
+    tone === 'success' && 'border-success-200 bg-success-50/40',
     tone === 'warning' && 'border-amber-200 bg-amber-50/50',
     tone === 'danger' && 'border-red-200 bg-red-50/50',
     to && 'block transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2',
@@ -409,12 +409,12 @@ export function AdminDashboardPage() {
               <div
                 className={cn(
                   'rounded-md border px-3 py-2',
-                  item.tone === 'profit' ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50',
+                  item.tone === 'profit' ? 'border-success-200 bg-success-50' : 'border-slate-200 bg-slate-50',
                 )}
                 key={item.label}
               >
                 <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{t(item.label)}</dt>
-                <dd className={cn('mt-0.5 text-base font-bold tabular-nums', item.tone === 'profit' ? 'text-emerald-800' : 'text-slate-950')}>
+                <dd className={cn('mt-0.5 text-base font-bold tabular-nums', item.tone === 'profit' ? 'text-success-800' : 'text-slate-950')}>
                   {item.value}
                 </dd>
               </div>
@@ -456,7 +456,7 @@ export function AdminDashboardPage() {
                   </div>
                   <div>
                     <dt className="text-slate-500">{t('dashboard.netProfit')}</dt>
-                    <dd className={cn('mt-0.5 text-sm font-bold tabular-nums', row.profit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
+                    <dd className={cn('mt-0.5 text-sm font-bold tabular-nums', row.profit >= 0 ? 'text-success-700' : 'text-red-700')}>
                       {formatMoney(row.profit)} ₼
                       <span className="ml-1 text-[10px] font-medium text-slate-500">{isService ? '' : formatMargin(row.profit, row.revenue)}</span>
                     </dd>

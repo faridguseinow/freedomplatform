@@ -137,7 +137,7 @@ export function ResetUserMfaSection({
         {t('auth.mfa.resetAction')}
       </Button>
       {message ? (
-        <p className={message.tone === 'success' ? 'text-sm text-emerald-700' : 'text-sm text-red-700'}>
+        <p className={message.tone === 'success' ? 'text-sm text-success-700' : 'text-sm text-red-700'}>
           {message.text}
         </p>
       ) : null}

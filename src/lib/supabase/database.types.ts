@@ -1533,6 +1533,12 @@ export type Database = {
         }
         Returns: string
       }
+      set_my_accent_color: {
+        Args: {
+          target_accent: string
+        }
+        Returns: string
+      }
       archive_customer_debt: {
         Args: {
           target_debt_id: string

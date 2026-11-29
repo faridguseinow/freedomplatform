@@ -2,6 +2,8 @@
 /* Ключ перевода лежит в locales/manual.*.json и en.json (serverError.*). */
 
 export const SERVER_ERROR_EXACT: Record<string, string> = {
+  "Sign in is required.": "serverError.ebd4f0f39e6",
+  "Unsupported accent color.": "serverError.e9e232e7a93",
   "Debt is not archived.": "serverError.ef0dddef308",
   "Debt is already archived.": "serverError.e0230b05e84",
   "Only paid debts can be archived.": "serverError.e45028ffec2",

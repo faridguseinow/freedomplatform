@@ -32,7 +32,7 @@ const formatDateTime = (value: string | null | undefined) => {
 const statusClass: Record<OrderStatus, string> = {
   open: 'bg-cyan-50 text-cyan-800',
   waiting_payment: 'bg-amber-50 text-amber-800',
-  paid: 'bg-emerald-50 text-emerald-800',
+  paid: 'bg-success-50 text-success-800',
   unpaid: 'bg-red-50 text-red-700',
   payment_refused: 'bg-red-50 text-red-700',
   moved: 'bg-blue-50 text-blue-700',
@@ -163,7 +163,7 @@ export function AdminOrdersPage() {
                     <div className="mt-1 text-xs text-slate-500">{t("ui.pozitsiy_58206ed")}: {order.items_count}</div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-950">{formatMoney(order.total_amount)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-emerald-800">{formatMoney(order.paid_amount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-success-800">{formatMoney(order.paid_amount)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-950">{formatMoney(order.unpaid_amount)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatDateTime(order.opened_at)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatDateTime(order.closed_at)}</td>

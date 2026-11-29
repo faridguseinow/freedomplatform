@@ -1192,8 +1192,8 @@ export function EmployeeWorkspacePage() {
                       </div>
 
                       {selectedOrder.paid_amount > 0 ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
-                          <span className="font-medium text-emerald-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-success-200 bg-success-50 px-3 py-2 text-sm">
+                          <span className="font-medium text-success-800">
                             {t('payment.paid')}: {formatAzn(selectedOrder.paid_amount)}
                           </span>
                           <span className="text-slate-600">
@@ -1480,7 +1480,7 @@ export function EmployeeWorkspacePage() {
                                 <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
                                   <div className="truncate text-sm font-medium text-slate-950 md:text-base">{item.name_snapshot}</div>
                                   {isFullyPaid ? (
-                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                    <span className="rounded-full bg-success-100 px-2 py-0.5 text-[11px] font-semibold text-success-800">
                                       {t('payment.paid')}
                                     </span>
                                   ) : isPartiallyPaid ? (
@@ -1854,7 +1854,7 @@ export function EmployeeWorkspacePage() {
                                 <span
                                   className={cn(
                                     'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                                    hasActiveSession && !isSessionPaused && 'bg-emerald-50 text-emerald-800',
+                                    hasActiveSession && !isSessionPaused && 'bg-success-50 text-success-800',
                                     isSessionPaused && 'bg-amber-50 text-amber-800',
                                     !hasActiveSession && 'bg-slate-100 text-slate-600',
                                   )}
@@ -1863,7 +1863,7 @@ export function EmployeeWorkspacePage() {
                                     aria-hidden="true"
                                     className={cn(
                                       'size-1.5 rounded-full',
-                                      hasActiveSession && !isSessionPaused && 'status-dot-live bg-emerald-500',
+                                      hasActiveSession && !isSessionPaused && 'status-dot-live bg-success-500',
                                       isSessionPaused && 'bg-amber-500',
                                       !hasActiveSession && 'bg-slate-400',
                                     )}

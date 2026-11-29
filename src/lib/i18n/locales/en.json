@@ -1693,5 +1693,18 @@
   "serverError.e2e58ed500f": "Only organization admins can archive debts.",
   "serverError.e45028ffec2": "Only paid debts can be archived.",
   "serverError.e0230b05e84": "Debt is already archived.",
-  "serverError.ef0dddef308": "Debt is not archived."
+  "serverError.ef0dddef308": "Debt is not archived.",
+  "accent.title": "Interface colour",
+  "accent.titleShort": "Colour",
+  "accent.emerald": "Green",
+  "accent.amber": "Amber",
+  "accent.blue": "Blue",
+  "accent.violet": "Violet",
+  "accent.hint": "Changes the colour of buttons, highlights and active tabs. Status colours (Paid, Free, profit) stay green.",
+  "accent.save": "Save",
+  "accent.saved": "Colour saved to your account.",
+  "accent.savedOnDevice": "Colour saved on this device. Apply the SQL script to save it to your account.",
+  "accent.saveFailed": "Could not save the colour.",
+  "serverError.e9e232e7a93": "Unsupported accent color.",
+  "serverError.ebd4f0f39e6": "Sign in is required."
 }

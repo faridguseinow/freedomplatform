@@ -84,7 +84,7 @@ const getStatusClassName = (status: string) =>
     'inline-flex rounded-md px-2 py-1 text-[11px] font-semibold',
     status === 'Занято' && 'bg-red-50 text-red-700',
     status === 'Ожидает оплату' && 'bg-amber-50 text-amber-800',
-    status === 'Открыт' && 'bg-emerald-50 text-emerald-700',
+    status === 'Открыт' && 'bg-success-50 text-success-700',
   )
 
 export function AdminLiveMonitorPage() {
@@ -179,7 +179,7 @@ export function AdminLiveMonitorPage() {
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3">
             <p className="text-[11px] font-medium uppercase text-emerald-700">{t("ui.vyruchka_smeny_7c55385")}</p>
-            <p className="mt-1 text-xl font-semibold text-emerald-950">{formatAzn(shiftRevenue)}</p>
+            <p className="mt-1 text-xl font-semibold text-success-950">{formatAzn(shiftRevenue)}</p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
             <p className="text-[11px] font-medium uppercase text-slate-500">{t("ui.nachalnaya_kassa_607e0b0")}</p>

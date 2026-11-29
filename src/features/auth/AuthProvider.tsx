@@ -30,6 +30,7 @@ import {
 } from './AuthContext'
 import { toServerError } from '../../lib/errors/serverErrors'
 import { resolveMfaStatus } from './mfaApi'
+import { syncAccentFromAccount } from '../../lib/theme/accentApi'
 
 const profileSelect =
   'id,email,full_name,avatar_path,preferred_locale,is_active,created_at,updated_at'
@@ -161,6 +162,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setAuthError('Аккаунт отключен. Обратитесь к владельцу Freedom Platform.')
       return null
     }
+
+    // Цвет интерфейса из аккаунта (в фоне, не задерживает вход).
+    void syncAccentFromAccount(userId)
 
     const { data: platformRole, error: platformRoleError } = await supabase
       .from('platform_user_roles')

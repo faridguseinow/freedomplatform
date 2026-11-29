@@ -216,7 +216,7 @@ export function EmployeeMenuPage() {
   const stockBadgeClassName: Record<StockState, string> = {
     service: 'border-slate-200 bg-slate-50 text-slate-600',
     none: 'border-slate-200 bg-slate-50 text-slate-600',
-    ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    ok: 'border-success-200 bg-success-50 text-success-800',
     low: 'border-amber-200 bg-amber-50 text-amber-800',
     out: 'border-red-200 bg-red-50 text-red-700',
   }

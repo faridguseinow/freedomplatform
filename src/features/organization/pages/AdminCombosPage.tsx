@@ -284,7 +284,7 @@ export function AdminCombosPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-base font-semibold text-slate-950">{combo.name}</h3>
-                      <span className={cn('rounded-md px-2 py-1 text-xs font-medium', combo.status === 'active' ? 'bg-emerald-50 text-emerald-800' : combo.status === 'inactive' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600')}>{comboStatusLabel[combo.status]}</span>
+                      <span className={cn('rounded-md px-2 py-1 text-xs font-medium', combo.status === 'active' ? 'bg-success-50 text-success-800' : combo.status === 'inactive' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600')}>{comboStatusLabel[combo.status]}</span>
                       <span className={availability?.is_available ? 'rounded-md bg-cyan-50 px-2 py-1 text-xs font-medium text-cyan-800' : 'rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-700'}>
                         {availability?.is_available ? t('combo.available', { count: availability.available_quantity ?? '∞' }) : t('ui.net_v_nalichii_44fb78a')}
                       </span>

@@ -669,7 +669,7 @@ function PeriodComparisonGrid({
                 {change === null ? (
                   <p className="mt-1 text-xs text-slate-500">{t('finance.noPreviousPeriod')}</p>
                 ) : (
-                  <p className={cn('mt-1 flex items-center gap-0.5 text-xs font-semibold', isPositive ? 'text-emerald-700' : 'text-red-700')}>
+                  <p className={cn('mt-1 flex items-center gap-0.5 text-xs font-semibold', isPositive ? 'text-success-700' : 'text-red-700')}>
                     {change !== 0 ? <ChangeIcon aria-hidden="true" className="size-3.5" /> : null}
                     {formatPercent(change)}% · {t('finance.vsPreviousPeriod')}
                   </p>
@@ -2039,7 +2039,7 @@ export function AdminFinancePeriodsPage() {
   const statusClassName = (period: FinancialPeriodRow) =>
     cn(
       'inline-flex rounded-md px-2 py-1 text-xs font-semibold',
-      isClosedPeriod(period) && 'bg-emerald-50 text-emerald-800',
+      isClosedPeriod(period) && 'bg-success-50 text-success-800',
       period.status === 'cancelled' && 'bg-slate-100 text-slate-500',
       period.status === 'open' && 'bg-slate-100 text-slate-700',
     )

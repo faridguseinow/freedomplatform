@@ -25,7 +25,7 @@ export const placeStatus = (place: EmployeeWorkspacePlaceRow) => {
 export const getStatusIndicatorClassName = (status: ReturnType<typeof placeStatus>) =>
   cn(
     'size-2.5 shrink-0 rounded-full ring-2',
-    status === 'Свободно' && 'bg-emerald-500 ring-emerald-100',
+    status === 'Свободно' && 'bg-success-500 ring-success-100',
     status === 'Занято' && 'bg-red-500 ring-red-100',
     status === 'Ожидает оплаты' && 'bg-orange-500 ring-orange-100',
     status === 'Недоступно' && 'bg-slate-400 ring-slate-100',

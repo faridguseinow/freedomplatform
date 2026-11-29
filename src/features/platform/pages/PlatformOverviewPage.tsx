@@ -164,7 +164,7 @@ function RevenueChart({ points }: { points: ChartPoint[] }) {
           <p className="mt-1 text-xs text-slate-500">{t('platformOverview.completedPayments')}</p>
         </div>
         {change !== null ? (
-          <span className={change >= 0 ? 'text-sm font-semibold text-emerald-700' : 'text-sm font-semibold text-red-700'}>
+          <span className={change >= 0 ? 'text-sm font-semibold text-success-700' : 'text-sm font-semibold text-red-700'}>
             {change >= 0 ? '+' : ''}{change.toFixed(1)}%
           </span>
         ) : null}

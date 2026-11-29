@@ -519,7 +519,7 @@ export function EmployeeLockScreen({ collapsed = false }: EmployeeLockScreenProp
                                 aria-hidden="true"
                                 className={cn(
                                   'mt-1 size-3 shrink-0 rounded-full',
-                                  indicatorLabel === 'Свободно' && 'bg-emerald-500',
+                                  indicatorLabel === 'Свободно' && 'bg-success-500',
                                   indicatorLabel === 'Занято' && 'bg-red-500',
                                   indicatorLabel === 'Недоступно' && 'bg-slate-400',
                                 )}

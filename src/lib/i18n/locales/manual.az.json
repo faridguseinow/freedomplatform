@@ -1258,5 +1258,18 @@
   "menu.clearSearch": "Axtarışı təmizlə",
   "menu.all": "Hamısı",
   "menu.itemsCount": "{{count}} mövqe",
-  "menu.noResults": "Heç nə tapılmadı"
+  "menu.noResults": "Heç nə tapılmadı",
+  "accent.title": "İnterfeys rəngi",
+  "accent.titleShort": "Rəng",
+  "accent.emerald": "Yaşıl",
+  "accent.amber": "Kəhrəba",
+  "accent.blue": "Mavi",
+  "accent.violet": "Bənövşəyi",
+  "accent.hint": "Düymələrin, seçimlərin və aktiv tabların rəngini dəyişir. Status rəngləri («Ödənilib», «Boş», mənfəət) yaşıl qalır.",
+  "accent.save": "Yadda saxla",
+  "accent.saved": "Rəng hesabda yadda saxlanıldı.",
+  "accent.savedOnDevice": "Rəng bu cihazda yadda saxlanıldı. Hesabda saxlanması üçün SQL skriptini tətbiq etmək lazımdır.",
+  "accent.saveFailed": "Rəngi yadda saxlamaq mümkün olmadı.",
+  "serverError.e9e232e7a93": "Bu interfeys rəngi dəstəklənmir.",
+  "serverError.ebd4f0f39e6": "Hesaba daxil olmaq lazımdır."
 }
