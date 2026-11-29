@@ -81,52 +81,180 @@ import { SkeletonList, SkeletonStats } from '../../../components/ui/Skeleton'
 const DEFAULT_END = todayDate()
 
 type PlatformPaymentPeriod = {
+  amount: number | string
   billing_period_start: string | null
   billing_period_end: string | null
   status: string
+}
+
+const EXPENSE_FORM_CATEGORY_CODES = new Set([
+  'rent',
+  'salary',
+  'utilities',
+  'marketing',
+  'other_expense',
+  'platform_share_payment',
+])
+
+const isExpenseFormCategory = (category: { system_code: string | null }) =>
+  EXPENSE_FORM_CATEGORY_CODES.has(category.system_code ?? '')
+
+const PLATFORM_PAST_MONTHS = 3
+const PLATFORM_PREPAY_MONTHS = 3
+
+function parseMonth(month: string) {
+  const [year = 0, monthIndex = 1] = month.split('-').map(Number)
+  return [year, monthIndex] as const
+}
+
+function monthBounds(month: string) {
+  const [year, monthIndex] = parseMonth(month)
+  const lastDay = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate()
+  return { start: `${month}-01`, end: `${month}-${String(lastDay).padStart(2, '0')}` }
+}
+
+function shiftMonth(month: string, delta: number) {
+  const [year, monthIndex] = parseMonth(month)
+  const date = new Date(Date.UTC(year, monthIndex - 1 + delta, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+function platformMonthPaidAmount(month: string, payments: PlatformPaymentPeriod[]) {
+  const { start, end } = monthBounds(month)
+  return payments.reduce((total, payment) => {
+    const overlaps =
+      payment.status !== 'rejected' &&
+      payment.billing_period_start &&
+      payment.billing_period_end &&
+      start <= payment.billing_period_end &&
+      end >= payment.billing_period_start
+    return overlaps ? total + Number(payment.amount ?? 0) : total
+  }, 0)
+}
+
+type PlatformMonthOption = { month: string; paid: number; remaining: number; full: boolean }
+
+function platformMonthOption(month: string, payments: PlatformPaymentPeriod[], fee: number): PlatformMonthOption {
+  const paid = platformMonthPaidAmount(month, payments)
+  const remaining = fee > 0 ? Math.max(0, Math.round((fee - paid) * 100) / 100) : 0
+  return { month, paid, remaining, full: fee > 0 ? remaining <= 0 : paid > 0 }
+}
+
+function formatPlatformMonth(month: string, t: (key: string) => string) {
+  const [year, monthIndex] = parseMonth(month)
+  return `${t(`finance.month.${String(monthIndex).padStart(2, '0')}`)} ${year}`
+}
+
+function platformMonthOptions(payments: PlatformPaymentPeriod[], fee: number) {
+  const currentMonth = todayDate().slice(0, 7)
+  const lastMonth = shiftMonth(currentMonth, PLATFORM_PREPAY_MONTHS)
+  const options: PlatformMonthOption[] = []
+  for (let month = shiftMonth(currentMonth, -PLATFORM_PAST_MONTHS); month <= lastMonth; month = shiftMonth(month, 1)) {
+    options.push(platformMonthOption(month, payments, fee))
+  }
+  return options
+}
+
+function usePlatformMonthPicker(payments: PlatformPaymentPeriod[], fee: number) {
+  const [selectedMonth, setSelectedMonth] = useState('')
+  const options = platformMonthOptions(payments, fee)
+  const defaultMonth = options.find((option) => !option.full)?.month ?? ''
+  const month = options.some((option) => option.month === selectedMonth && !option.full) ? selectedMonth : defaultMonth
+  const option = options.find((item) => item.month === month) ?? null
+  return { month, option, options, reset: () => setSelectedMonth(''), setMonth: setSelectedMonth }
 }
 
 function readPlatformPeriod(
   form: FormData,
   formElement: HTMLFormElement,
   payments: PlatformPaymentPeriod[],
+  fee: number,
+  amount: number,
   t: (key: string) => string,
 ) {
-  const start = String(form.get('platform_period_start') ?? '')
-  const end = String(form.get('platform_period_end') ?? '')
-  const endInput = formElement.elements.namedItem('platform_period_end') as HTMLInputElement | null
-  endInput?.setCustomValidity('')
+  const month = String(form.get('platform_period_month') ?? '')
+  const monthInput = formElement.elements.namedItem('platform_period_month') as HTMLSelectElement | null
+  const amountInput = formElement.elements.namedItem('amount') as HTMLInputElement | null
+  monthInput?.setCustomValidity('')
+  amountInput?.setCustomValidity('')
 
-  if (!start || !end) return null
-  if (end < start) {
-    endInput?.setCustomValidity(t('finance.platformPeriodInvalid'))
-    endInput?.reportValidity()
+  if (!/^\d{4}-\d{2}$/.test(month)) return null
+  const option = platformMonthOption(month, payments, fee)
+  if (option.full) {
+    monthInput?.setCustomValidity(t('finance.platformMonthFullyPaid'))
+    monthInput?.reportValidity()
+    return null
+  }
+  if (fee > 0 && amount > option.remaining + 0.001) {
+    const message = t('finance.platformAmountExceeds').replace('{{amount}}', money(option.remaining))
+    if (amountInput) {
+      amountInput.setCustomValidity(message)
+      amountInput.reportValidity()
+    } else {
+      monthInput?.setCustomValidity(message)
+      monthInput?.reportValidity()
+    }
     return null
   }
 
-  const overlaps = payments.some(
-    (payment) =>
-      payment.status !== 'rejected' &&
-      payment.billing_period_start &&
-      payment.billing_period_end &&
-      start <= payment.billing_period_end &&
-      end >= payment.billing_period_start,
-  )
-  if (overlaps) {
-    endInput?.setCustomValidity(t('finance.platformPeriodOverlap'))
-    endInput?.reportValidity()
-    return null
-  }
-
-  return { start, end }
+  return monthBounds(month)
 }
 
-function PlatformPeriodFields({ t }: { t: (key: string) => string }) {
+function PlatformPeriodFields({
+  fee,
+  month,
+  onMonthChange,
+  option,
+  options,
+  t,
+}: {
+  fee: number
+  month: string
+  onMonthChange: (month: string) => void
+  option: PlatformMonthOption | null
+  options: PlatformMonthOption[]
+  t: (key: string) => string
+}) {
   return (
-    <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
-      <Input label={t('finance.platformPeriodStart')} name="platform_period_start" required type="date" />
-      <Input label={t('finance.platformPeriodEnd')} name="platform_period_end" required type="date" />
-      <span className="text-xs font-normal text-slate-500 md:col-span-2">{t('finance.platformPrepaymentHint')}</span>
+    <div className="grid gap-1.5 md:col-span-2">
+      <label className="grid gap-1.5 text-sm font-medium text-slate-700 md:max-w-[calc(50%-0.375rem)]">
+        <span>{t('finance.platformPaymentMonth')}</span>
+        <select
+          className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm"
+          name="platform_period_month"
+          onChange={(event) => onMonthChange(event.target.value)}
+          required
+          value={month}
+        >
+          <option disabled value="">
+            {t('finance.selectPlatformMonth')}
+          </option>
+          {options.map((item) => (
+            <option disabled={item.full} key={item.month} value={item.month}>
+              {formatPlatformMonth(item.month, t)}
+              {item.full
+                ? ` — ${t('finance.platformMonthPaid')}`
+                : item.paid > 0 && fee > 0
+                  ? ` — ${t('finance.platformMonthLeft')} ${money(item.remaining)}`
+                  : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {option && fee > 0 ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+          <span className="text-slate-600">
+            {t('finance.platformMonthlyFee')}: <span className="font-semibold text-slate-950">{money(fee)}</span>
+          </span>
+          <span className="text-slate-600">
+            {t('finance.platformMonthPaidAmount')}: <span className="font-semibold text-slate-950">{money(option.paid)}</span>
+          </span>
+          <span className="text-slate-600">
+            {t('finance.platformMonthRemaining')}: <span className="font-semibold text-emerald-700">{money(option.remaining)}</span>
+          </span>
+        </div>
+      ) : null}
+      <span className="text-xs font-normal text-slate-500">{t('finance.platformPrepaymentHint')}</span>
     </div>
   )
 }
@@ -189,10 +317,12 @@ const periodStatusLabel: Record<string, string> = {
 
 const methodOptions: { value: FinancePaymentMethod; label: string }[] = [
   { value: 'cash', label: 'Наличные' },
-  { value: 'card_transfer', label: 'Перевод на карту' },
+  { value: 'card_transfer', label: 'Карта' },
   { value: 'bank_transfer', label: 'Банк' },
   { value: 'other', label: 'Другое' },
 ]
+
+const selectableMethodOptions = methodOptions.filter((method) => method.value !== 'bank_transfer')
 
 const financeLinks: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: '/admin/finance/income', label: 'Доходы', Icon: Banknote },
@@ -554,18 +684,35 @@ function PeriodComparisonGrid({
   )
 }
 
+// Safety net for posted purchases that somehow have no finance row yet.
+// Purchases that already have a row are never re-synced: rows in locked periods
+// cannot be updated (the RPC fails with 400) and re-syncing open ones only spams the audit log.
 function useSyncPostedPurchaseFinanceTransactions(organizationId: string | null) {
   const purchaseDocuments = useStockDocuments(organizationId, 'purchase')
+  const purchaseTransactions = useFinanceTransactions(organizationId, 'purchase')
   const inventoryMutations = useInventoryMutations(organizationId)
   const syncedDocumentIds = useRef(new Set<string>())
 
   useEffect(() => {
+    if (!purchaseDocuments.isSuccess || !purchaseTransactions.isSuccess) return
+    const documentsWithTransaction = new Set(
+      purchaseTransactions.data
+        .filter((row) => row.source_type === 'stock_document' && row.source_id)
+        .map((row) => row.source_id as string),
+    )
     for (const document of purchaseDocuments.data ?? []) {
-      if (document.status !== 'posted' || syncedDocumentIds.current.has(document.id)) continue
+      if (document.status !== 'posted') continue
+      if (documentsWithTransaction.has(document.id) || syncedDocumentIds.current.has(document.id)) continue
       syncedDocumentIds.current.add(document.id)
       inventoryMutations.syncPurchaseFinanceTransaction.mutate(document.id)
     }
-  }, [inventoryMutations.syncPurchaseFinanceTransaction, purchaseDocuments.data])
+  }, [
+    inventoryMutations.syncPurchaseFinanceTransaction,
+    purchaseDocuments.data,
+    purchaseDocuments.isSuccess,
+    purchaseTransactions.data,
+    purchaseTransactions.isSuccess,
+  ])
 }
 
 function RevenueBreakdownGrid({
@@ -1058,14 +1205,18 @@ function MoneyForm({
     type === 'expense' ? ['expense', 'platform_share_payment'] : type,
   )
   const platformPayments = usePlatformSharePayments(type === 'expense' ? organizationId : null)
+  const financeSettings = useFinanceSettings(type === 'expense' ? organizationId : null)
+  const platformFee = Number(financeSettings.data?.monthly_platform_fee ?? 0)
+  const platformMonth = usePlatformMonthPicker(platformPayments.data ?? [], platformFee)
   const platformShareMutations = usePlatformShareMutations(organizationId)
   const incomeMutations = useIncomeMutations(organizationId)
   const expenseMutations = useExpenseMutations(organizationId)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const expenseIdempotencyKey = useRef(crypto.randomUUID())
   const visibleCategories = categories.data?.filter(
-    (category) => type !== 'expense' || category.system_code !== 'purchase_goods',
+    (category) => type !== 'expense' || isExpenseFormCategory(category),
   )
   const selectedCategory = visibleCategories?.find((category) => category.id === selectedCategoryId)
   const isPlatformPayment = selectedCategory?.system_code === 'platform_share_payment'
@@ -1073,6 +1224,7 @@ function MoneyForm({
     event.preventDefault()
     if (isSubmitting) return
     setIsSubmitting(true)
+    setSubmitError(null)
     const formElement = event.currentTarget
     const form = new FormData(formElement)
     const categoryId = String(form.get('category_id') ?? '')
@@ -1081,8 +1233,8 @@ function MoneyForm({
       amount: Number(form.get('amount') ?? 0),
       categoryId: categoryId || null,
       paymentMethod: String(form.get('payment_method') || 'cash') as FinancePaymentMethod,
-      accrualDate: String(form.get('accrual_date') || DEFAULT_END),
-      paidDate: String(form.get('paid_date') || DEFAULT_END),
+      accrualDate: String(form.get(type === 'expense' ? 'paid_date' : 'accrual_date') || todayDate()),
+      paidDate: String(form.get('paid_date') || todayDate()),
       recipientOrSupplier: String(form.get('recipient_or_supplier') || '') || null,
       description: String(form.get('description') || '') || null,
     }
@@ -1092,7 +1244,7 @@ function MoneyForm({
         await incomeMutations.createManualIncome.mutateAsync(input)
       } else if (categoryId) {
         if (isPlatformPayment) {
-          const period = readPlatformPeriod(form, formElement, platformPayments.data ?? [], t)
+          const period = readPlatformPeriod(form, formElement, platformPayments.data ?? [], platformFee, input.amount, t)
           if (!period) return
           await platformShareMutations.reportPeriodPayment.mutateAsync({
             periodStart: period.start,
@@ -1114,7 +1266,10 @@ function MoneyForm({
       }
       formElement.reset()
       setSelectedCategoryId('')
+      platformMonth.reset()
       onCreated?.()
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : t('finance.expenseSaveFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -1131,11 +1286,30 @@ function MoneyForm({
     <form className="grid gap-3 rounded-md border border-slate-200 bg-white p-4" onSubmit={handleSubmit}>
       <div className="grid gap-3 md:grid-cols-2">
         <Input label="Название" name="title" required />
-        <Input label="Сумма" min="0.01" name="amount" required step="0.01" type="number" />
+        {isPlatformPayment && platformFee > 0 ? (
+          <Input
+            defaultValue={platformMonth.option?.remaining || ''}
+            key={`platform-amount-${platformMonth.month}-${platformMonth.option?.remaining ?? 0}`}
+            label="Сумма"
+            max={platformMonth.option?.remaining || undefined}
+            min="0.01"
+            name="amount"
+            onInput={(event) => event.currentTarget.setCustomValidity('')}
+            required
+            step="0.01"
+            type="number"
+          />
+        ) : (
+          <Input key="amount" label="Сумма" min="0.01" name="amount" required step="0.01" type="number" />
+        )}
         <label className="grid gap-1.5 text-sm font-medium text-slate-700">
           <span>Категория</span>
           <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm" name="category_id" onChange={(event) => setSelectedCategoryId(event.target.value)} required={type === 'expense'} value={selectedCategoryId}>
-            <option value="">Без категории</option>
+            {type === 'expense' ? (
+              <option disabled value="">{t('finance.selectCategory')}</option>
+            ) : (
+              <option value="">Без категории</option>
+            )}
             {visibleCategories?.map((category) => (
               <option key={category.id} value={category.id}>
                 {t(category.name)}
@@ -1143,21 +1317,37 @@ function MoneyForm({
             ))}
           </select>
         </label>
-        {isPlatformPayment ? <PlatformPeriodFields t={t} /> : null}
+        {isPlatformPayment ? (
+          <PlatformPeriodFields
+            fee={platformFee}
+            month={platformMonth.month}
+            onMonthChange={platformMonth.setMonth}
+            option={platformMonth.option}
+            options={platformMonth.options}
+            t={t}
+          />
+        ) : null}
         <label className="grid gap-1.5 text-sm font-medium text-slate-700">
           <span>Метод оплаты</span>
           <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm" name="payment_method">
-            {methodOptions.map((method) => (
+            {selectableMethodOptions.map((method) => (
               <option key={method.value} value={method.value}>
                 {method.label}
               </option>
             ))}
           </select>
         </label>
-        <Input defaultValue={DEFAULT_END} label="Дата начисления" name="accrual_date" type="date" />
-        <Input defaultValue={type === 'income' ? DEFAULT_END : ''} label="Дата оплаты" name="paid_date" type="date" />
+        {type === 'income' ? (
+          <Input defaultValue={todayDate()} label="Дата начисления" name="accrual_date" type="date" />
+        ) : null}
+        <Input defaultValue={todayDate()} label="Дата оплаты" name="paid_date" required type="date" />
         {type === 'expense' ? <Input label="Получатель / поставщик" name="recipient_or_supplier" /> : null}
       </div>
+      {submitError ? (
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          {submitError}
+        </p>
+      ) : null}
       <Button className="justify-self-start" disabled={isPending} type="submit">
         {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <ReceiptText aria-hidden="true" className="size-4" />}
         Добавить
@@ -1184,12 +1374,18 @@ function ExpenseTransactionModal({
   const { t } = useI18n()
   const categories = useFinanceCategories(organizationId, ['expense', 'platform_share_payment'])
   const platformPayments = usePlatformSharePayments(organizationId)
+  const financeSettings = useFinanceSettings(organizationId)
+  const platformFee = Number(financeSettings.data?.monthly_platform_fee ?? 0)
+  const platformMonth = usePlatformMonthPicker(platformPayments.data ?? [], platformFee)
   const platformShareMutations = usePlatformShareMutations(organizationId)
   const expenseMutations = useExpenseMutations(organizationId)
   const [selectedCategoryId, setSelectedCategoryId] = useState(row.category_id ?? '')
   const [submitError, setSubmitError] = useState<string | null>(null)
   const selectedCategory = categories.data?.find((category) => category.id === selectedCategoryId)
   const isPlatformPayment = selectedCategory?.system_code === 'platform_share_payment'
+  const modalCategories = categories.data?.filter(
+    (category) => isExpenseFormCategory(category) || category.id === row.category_id,
+  )
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSubmitError(null)
@@ -1199,7 +1395,7 @@ function ExpenseTransactionModal({
 
     try {
       if (isPlatformPayment) {
-        const period = readPlatformPeriod(form, event.currentTarget, platformPayments.data ?? [], t)
+        const period = readPlatformPeriod(form, event.currentTarget, platformPayments.data ?? [], platformFee, Number(row.amount), t)
         if (!period) return
         await platformShareMutations.convertExpenseToPeriodPayment.mutateAsync({
           transactionId: row.id,
@@ -1214,8 +1410,8 @@ function ExpenseTransactionModal({
             amount: Number(form.get('amount') ?? 0),
             categoryId,
             paymentMethod: String(form.get('payment_method') || 'cash') as FinancePaymentMethod,
-            accrualDate: String(form.get('accrual_date') || DEFAULT_END),
-            paidDate: String(form.get('paid_date') || '') || null,
+            accrualDate: String(form.get('paid_date') || row.paid_date || row.accrual_date),
+            paidDate: String(form.get('paid_date') || row.paid_date || row.accrual_date),
             recipientOrSupplier: String(form.get('recipient_or_supplier') || '') || null,
             description: String(form.get('description') || '') || null,
           },
@@ -1245,27 +1441,37 @@ function ExpenseTransactionModal({
           <label className="grid gap-1.5 text-sm font-medium text-slate-700">
             <span>Категория</span>
             <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50" disabled={!isEdit} name="category_id" onChange={(event) => setSelectedCategoryId(event.target.value)} required value={selectedCategoryId}>
-              <option value="">Без категории</option>
-              {categories.data?.map((category) => (
+              <option disabled value="">{t('finance.selectCategory')}</option>
+              {modalCategories?.map((category) => (
                 <option key={category.id} value={category.id}>
                   {t(category.name)}
                 </option>
               ))}
             </select>
           </label>
-          {isEdit && isPlatformPayment ? <PlatformPeriodFields t={t} /> : null}
+          {isEdit && isPlatformPayment ? (
+            <PlatformPeriodFields
+              fee={platformFee}
+              month={platformMonth.month}
+              onMonthChange={platformMonth.setMonth}
+              option={platformMonth.option}
+              options={platformMonth.options}
+              t={t}
+            />
+          ) : null}
           <label className="grid gap-1.5 text-sm font-medium text-slate-700">
             <span>Метод оплаты</span>
             <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50" defaultValue={row.payment_method ?? 'cash'} disabled={!isEdit} name="payment_method">
-              {methodOptions.map((method) => (
+              {methodOptions
+                .filter((method) => method.value !== 'bank_transfer' || row.payment_method === 'bank_transfer')
+                .map((method) => (
                 <option key={method.value} value={method.value}>
                   {method.label}
                 </option>
               ))}
             </select>
           </label>
-          <Input defaultValue={row.accrual_date} disabled={!isEdit} label="Дата начисления" name="accrual_date" type="date" />
-          <Input defaultValue={row.paid_date ?? ''} disabled={!isEdit} label="Дата оплаты" name="paid_date" type="date" />
+          <Input defaultValue={row.paid_date ?? row.accrual_date} disabled={!isEdit} label="Дата оплаты" name="paid_date" required type="date" />
           <Input defaultValue={row.recipient_or_supplier ?? ''} disabled={!isEdit} label="Получатель / поставщик" name="recipient_or_supplier" />
           <Input defaultValue={row.status} disabled label="Статус" name="status_display" />
         </div>
@@ -1724,7 +1930,7 @@ export function AdminFinanceRecurringPage() {
           <label className="grid gap-1.5 text-sm font-medium text-slate-700">
             <span>Категория</span>
             <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm" name="category_id" required>
-              {categories.data?.map((category) => (
+              {categories.data?.filter(isExpenseFormCategory).map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
               ))}
             </select>

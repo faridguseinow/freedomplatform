@@ -67,6 +67,7 @@ import {
 import { formatOrderDisplayNumber } from '../../orders/orderDisplay'
 import { useCurrentEmployeeShift } from '../../shifts/shiftsApi'
 import { useDebtMutations } from '../../debts/debtsApi'
+import { playSessionAlarmPattern, useSessionAlarmSound } from '../workspace/sessionAlarmSounds'
 import {
   buildWorkspaceLayout,
   isTablePlace,
@@ -201,7 +202,8 @@ function CatalogAddButton({
 }
 
 export function EmployeeWorkspacePage() {
-  const { organizationId, role } = useAuth()
+  const { organizationId, role, user } = useAuth()
+  const sessionAlarmSound = useSessionAlarmSound(user?.id).data
   const { language, t } = useI18n()
   const workspaceQuery = useEmployeeWorkspaceData(organizationId)
   const productsQuery = useEmployeeProducts({ organizationId })
@@ -427,32 +429,9 @@ export function EmployeeWorkspacePage() {
 
   const playSessionLimitAlarm = useCallback(() => {
     const audioContext = sessionAlarmAudioContextRef.current
-    if (!audioContext || audioContext.state !== 'running') return
-
-    const startedAt = audioContext.currentTime
-    for (const [index, frequency] of [1_600, 2_400, 1_600, 2_400, 1_600].entries()) {
-      const oscillator = audioContext.createOscillator()
-      const gain = audioContext.createGain()
-      const beepStart = startedAt + index * 0.16
-      const beepEnd = beepStart + 0.11
-
-      oscillator.type = 'square'
-      oscillator.frequency.setValueAtTime(frequency, beepStart)
-      gain.gain.setValueAtTime(0.0001, beepStart)
-      gain.gain.exponentialRampToValueAtTime(0.55, beepStart + 0.005)
-      gain.gain.exponentialRampToValueAtTime(0.0001, beepEnd)
-      oscillator.connect(gain)
-      gain.connect(audioContext.destination)
-      oscillator.addEventListener('ended', () => {
-        sessionAlarmOscillatorsRef.current.delete(oscillator)
-        oscillator.disconnect()
-        gain.disconnect()
-      })
-      sessionAlarmOscillatorsRef.current.add(oscillator)
-      oscillator.start(beepStart)
-      oscillator.stop(beepEnd)
-    }
-  }, [])
+    if (!audioContext) return
+    playSessionAlarmPattern(audioContext, sessionAlarmSound ?? 'classic', sessionAlarmOscillatorsRef.current)
+  }, [sessionAlarmSound])
 
   useEffect(() => {
     if (!sessionLimitAlertCount) return
