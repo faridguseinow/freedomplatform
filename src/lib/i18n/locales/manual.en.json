@@ -872,5 +872,20 @@
   "dashboard.margin": "Margin",
   "dashboard.piecesSold": "{{count}} pcs",
   "dashboard.inOrders": "in {{count}} orders",
-  "dashboard.noCostForServices": "Services have no cost: profit equals revenue"
+  "dashboard.noCostForServices": "Services have no cost: profit equals revenue",
+  "employeeShift.expectedCashHint": "Cash that should be in the drawer at the end of the shift.",
+  "employeeShift.otherCash": "Other cash movements",
+  "employeeShift.cardNotInCash": "not in the cash drawer",
+  "employeeShift.enterActualHint": "Count the cash in the drawer and enter the amount.",
+  "employeeShift.actual": "Actual",
+  "employeeShift.difference": "Difference",
+  "employeeShift.matches": "Matches",
+  "employeeShift.shortageHint": "The drawer is short. Check orders and payments and write the reason in the comment.",
+  "employeeShift.surplusHint": "The drawer has extra cash. This is also an error: a payment or order was recorded incorrectly. Write the reason in the comment.",
+  "employeeShift.optional": "optional",
+  "menu.searchPlaceholder": "Search the menu",
+  "menu.clearSearch": "Clear search",
+  "menu.all": "All",
+  "menu.itemsCount": "{{count}} items",
+  "menu.noResults": "Nothing found"
 }

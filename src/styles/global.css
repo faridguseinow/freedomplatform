@@ -125,6 +125,12 @@ button:disabled {
   50% { opacity: 1; }
 }
 
+@keyframes fp-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
 @keyframes fp-highlight {
   from { background-color: rgb(16 185 129 / 0.22); }
   to { background-color: transparent; }
@@ -139,6 +145,7 @@ button:disabled {
 .animate-pop-down { animation: fp-pop-down 160ms var(--ease-out-soft) backwards; }
 .animate-enter { animation: fp-enter 200ms var(--ease-out-soft) backwards; }
 .animate-highlight { animation: fp-highlight 900ms ease-out backwards; }
+.animate-shake { animation: fp-shake 360ms ease-in-out; }
 
 /* Скелетон: мягкий перелив, одинаково виден в светлой и тёмной теме */
 .skeleton {

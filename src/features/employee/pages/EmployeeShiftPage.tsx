@@ -1,8 +1,9 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { formatAzn } from './helpers/format'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
   AlertTriangle,
-  Banknote,
   Clock3,
   CreditCard,
   Info,
@@ -29,9 +30,6 @@ import {
   useEmployeeShiftMutations,
 } from '../../shifts/shiftsApi'
 import type { ShiftTemplateRow } from '../../../lib/supabase/database.types'
-
-const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
 
 const formatDateTime = (value: string) =>
   new Intl.DateTimeFormat(getCurrentLocale(), {
@@ -126,10 +124,17 @@ function ShiftConfirmationModal({
 }
 
 const metricToneClassName: Record<NonNullable<ShiftMetricProps['tone']>, string> = {
-  default: 'bg-white text-slate-950 ring-slate-200',
-  green: 'bg-emerald-50 text-emerald-950 ring-emerald-100',
-  orange: 'bg-orange-50 text-orange-950 ring-orange-100',
-  red: 'bg-red-50 text-red-950 ring-red-100',
+  default: 'border-slate-200 bg-white',
+  green: 'border-emerald-200 bg-emerald-50',
+  orange: 'border-amber-200 bg-amber-50',
+  red: 'border-red-200 bg-red-50',
+}
+
+const metricValueClassName: Record<NonNullable<ShiftMetricProps['tone']>, string> = {
+  default: 'text-slate-950',
+  green: 'text-emerald-800',
+  orange: 'text-amber-800',
+  red: 'text-red-700',
 }
 
 const shiftRules = [
@@ -146,27 +151,53 @@ const shiftRules = [
 function ShiftMetric({ description, icon: Icon, label, tone = 'default', value }: ShiftMetricProps) {
   const { t } = useI18n()
   return (
-    <div className={`grid gap-1.5 rounded-lg px-3 py-2 ring-1 ${metricToneClassName[tone]}`}>
-      <div className="flex items-center gap-2 text-xs font-medium uppercase text-slate-500">
-        <Icon className="size-3.5" />
-        <span>{t(label)}</span>
-        {description ? (
-          <div className="group relative">
-            <button
-              aria-label={`${t("ui.kak_schitaetsya_5d5b2b3")} ${t(label)}`}
-              className="flex size-5 items-center justify-center rounded-full text-slate-400 outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-              title={t(description)}
-              type="button"
-            >
-              <Info aria-hidden="true" className="size-3.5" />
-            </button>
-            <div className="pointer-events-none absolute left-1/2 top-7 z-20 hidden w-72 -translate-x-1/2 rounded-md border border-slate-200 bg-white p-3 text-xs font-normal normal-case leading-5 text-slate-700 shadow-lg group-hover:block group-focus-within:block">
-              {t(description)}
-            </div>
-          </div>
-        ) : null}
+    <div className={cn('grid min-w-0 gap-2 rounded-lg border px-3 py-2.5', metricToneClassName[tone])}>
+      <div className="flex min-w-0 items-start gap-1.5 text-xs font-medium leading-4 text-slate-500">
+        <Icon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+        <span className="min-w-0">{t(label)}</span>
+        {description ? <MetricHint description={description} label={label} /> : null}
       </div>
-      <div className="text-lg font-semibold leading-none">{value}</div>
+      <div className={cn('text-2xl font-semibold leading-none tabular-nums', metricValueClassName[tone])}>{value}</div>
+    </div>
+  )
+}
+
+function MetricHint({ description, label }: { description: string; label: string }) {
+  const { t } = useI18n()
+  return (
+    <div className="group relative ml-auto hidden shrink-0 sm:block">
+      <button
+        aria-label={`${t("ui.kak_schitaetsya_5d5b2b3")} ${t(label)}`}
+        className="flex size-5 items-center justify-center rounded-full text-slate-400 outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600"
+        title={t(description)}
+        type="button"
+      >
+        <Info aria-hidden="true" className="size-3.5" />
+      </button>
+      <div className="pointer-events-none absolute right-0 top-7 z-20 hidden w-64 rounded-md border border-slate-200 bg-white p-3 text-xs font-normal leading-5 text-slate-700 shadow-lg group-hover:block group-focus-within:block">
+        {t(description)}
+      </div>
+    </div>
+  )
+}
+
+function CashRow({
+  label,
+  sign,
+  value,
+}: {
+  label: string
+  sign?: '+' | '='
+  value: string
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+      <span className="flex min-w-0 items-center gap-2 text-slate-600">
+        <span className="w-3 shrink-0 text-center font-semibold text-slate-400">{sign ?? ''}</span>
+        <span className="truncate">{t(label)}</span>
+      </span>
+      <span className="shrink-0 font-semibold tabular-nums text-slate-950">{value}</span>
     </div>
   )
 }
@@ -384,14 +415,23 @@ export function EmployeeShiftPage() {
     )
   }
 
+  const openingCashAmount = shift.opening_cash_amount ?? 0
+  const cashSales = summary?.cash_sales_total ?? 0
+  const otherCash = expectedCash - openingCashAmount - cashSales
+  const hasOtherCash = Math.abs(otherCash) > 0.009
+  const activeSessions = summary?.active_sessions_count ?? 0
+  const refusedCount = summary?.payment_refused_count ?? 0
+  const varianceTone = actualCash === null ? 'idle' : !hasVariance ? 'ok' : variance < 0 ? 'short' : 'over'
+
   return (
     <>
     <section className="grid content-start gap-3 self-start">
-      <header className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+      <header className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold text-slate-950 sm:text-2xl">Моя смена<HelpLink audience="employee" section="closeShift" /></h2>
-            <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold uppercase text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
               Открыта
             </span>
           </div>
@@ -399,17 +439,12 @@ export function EmployeeShiftPage() {
             {profile?.full_name ?? profile?.email} · {formatDateTime(shift.opened_at)}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <div className="rounded-md bg-slate-50 px-3 py-2">
+        <div className="flex items-center gap-2 self-start rounded-md border border-slate-200 bg-slate-50 px-3 py-2 sm:self-auto">
+          <Clock3 aria-hidden="true" className="size-4 text-slate-500" />
+          <div>
             <div className="text-[11px] font-medium uppercase text-slate-500">Длительность</div>
-            <div className="mt-0.5 text-base font-semibold text-slate-950">
+            <div className="text-base font-semibold tabular-nums text-slate-950">
               {formatDuration(shift.opened_at, nowMs, t)}
-            </div>
-          </div>
-          <div className="rounded-md bg-emerald-50 px-3 py-2">
-            <div className="text-[11px] font-medium uppercase text-emerald-700">Ожидаемая касса</div>
-            <div className="mt-0.5 text-base font-semibold text-emerald-950">
-              {formatMoney(expectedCash)}
             </div>
           </div>
         </div>
@@ -417,28 +452,39 @@ export function EmployeeShiftPage() {
 
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div> : null}
 
-      <section className="grid items-start gap-3 xl:grid-cols-[1fr_400px]">
-        <div className="grid content-start gap-3">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <ShiftMetric
-              description="Сумма завершённых оплат наличными в этой смене. Считаются только платежи со статусом «завершён». Эта сумма добавляется к ожидаемой кассе."
-              icon={Banknote}
-              label="Наличные"
-              tone="green"
-              value={formatMoney(summary?.cash_sales_total)}
-            />
-            <ShiftMetric
-              description="Сумма завершённых оплат картой или переводом в этой смене. В физическую кассу эта сумма не входит."
-              icon={CreditCard}
-              label="Картой"
-              value={formatMoney(summary?.card_transfer_sales_total)}
-            />
-            <ShiftMetric
-              description="Сумма наличных, которую указали при открытии этой смены. Она используется как база для расчёта ожидаемой кассы."
-              icon={Wallet}
-              label="Начальная наличность"
-              value={formatMoney(shift.opening_cash_amount)}
-            />
+      <section className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid min-w-0 content-start gap-3 xl:col-start-1 xl:row-start-1">
+          <section className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center">
+            <div className="grid content-start gap-1 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-emerald-800">
+                <Wallet aria-hidden="true" className="size-4" />
+                Ожидаемая касса
+              </div>
+              <div className="text-3xl font-bold tabular-nums text-emerald-800 sm:text-4xl">{formatAzn(expectedCash)}</div>
+              <p className="text-xs leading-5 text-slate-600">{t('employeeShift.expectedCashHint')}</p>
+            </div>
+            <div className="grid min-w-0 content-start">
+              <CashRow label="Начальная наличность" value={formatAzn(openingCashAmount)} />
+              <CashRow label="Наличные" sign="+" value={formatAzn(cashSales)} />
+              {hasOtherCash ? (
+                <CashRow label="employeeShift.otherCash" sign="+" value={formatAzn(otherCash)} />
+              ) : null}
+              <div className="my-1 border-t border-slate-200" />
+              <CashRow label="Ожидаемая касса" sign="=" value={formatAzn(expectedCash)} />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                <span className="flex items-center gap-2 text-slate-600">
+                  <CreditCard aria-hidden="true" className="size-4 text-slate-500" />
+                  {t('Картой')}
+                  <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
+                    {t('employeeShift.cardNotInCash')}
+                  </span>
+                </span>
+                <span className="font-semibold tabular-nums text-slate-950">{formatAzn(summary?.card_transfer_sales_total)}</span>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-3 gap-2">
             <ShiftMetric
               description="Количество заказов организации, которые ещё открыты или ожидают оплату. При закрытии смены они переходят в передачу следующей смене."
               icon={ReceiptText}
@@ -449,17 +495,20 @@ export function EmployeeShiftPage() {
               description="Количество таймерных сессий, которые сейчас продолжаются. При закрытии смены они переходят в передачу следующей смене."
               icon={Timer}
               label="Активные сессии"
-              tone={(summary?.active_sessions_count ?? 0) > 0 ? 'orange' : 'default'}
-              value={summary?.active_sessions_count ?? 0}
+              tone={activeSessions > 0 ? 'orange' : 'default'}
+              value={activeSessions}
             />
             <ShiftMetric
               description="Количество заказов, закрытых в этой смене как отказ от оплаты. Если число больше нуля, администратору нужно проверить причину."
               icon={AlertTriangle}
               label="Отказы"
-              tone={(summary?.payment_refused_count ?? 0) > 0 ? 'red' : 'default'}
-              value={summary?.payment_refused_count ?? 0}
+              tone={refusedCount > 0 ? 'red' : 'default'}
+              value={refusedCount}
             />
           </div>
+        </div>
+
+        <div className="order-last grid min-w-0 content-start gap-3 xl:order-none xl:col-start-1 xl:row-start-2">
 
           {isDemoAccount ? (
             <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-950 shadow-sm">
@@ -472,15 +521,24 @@ export function EmployeeShiftPage() {
               </div>
             </section>
           ) : (
-            <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 shadow-sm">
-              <h3 className="font-semibold text-slate-950">{t("ui.instruktsiya_zakrytiya_smeny_9c23dca")}</h3>
-              <ol className="mt-2 grid list-decimal gap-1 pl-5">
-                <li>{t("ui.pereschitayte_realnye_nalichnye_v_kasse_9518776")}</li>
-                <li>{t("ui.vvedite_etu_summu_v_pole_fakticheskaya_nalichnost_a7d1a85")}</li>
-                <li>{t("ui.sravnite_fakticheskuyu_summu_s_ozhidaemoy_kassoy_4ba42ca")}</li>
-                <li>{t("ui.esli_summy_sovpadayut_smenu_mozhno_zakryt_bez_kommen_10dcacd")}</li>
-                <li>{t("ui.esli_est_rashozhdenie_obyazatelno_napishite_korotkiy_57254e5")}</li>
-                <li>{t("ui.nazhmite_zavershit_smenu_otkrytye_zakazy_i_aktivnye__bf5d6f4")}</li>
+            <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <h3 className="text-sm font-semibold text-slate-950">{t("ui.instruktsiya_zakrytiya_smeny_9c23dca")}</h3>
+              <ol className="mt-3 grid gap-2.5 text-sm leading-5 text-slate-700">
+                {[
+                  "ui.pereschitayte_realnye_nalichnye_v_kasse_9518776",
+                  "ui.vvedite_etu_summu_v_pole_fakticheskaya_nalichnost_a7d1a85",
+                  "ui.sravnite_fakticheskuyu_summu_s_ozhidaemoy_kassoy_4ba42ca",
+                  "ui.esli_summy_sovpadayut_smenu_mozhno_zakryt_bez_kommen_10dcacd",
+                  "ui.esli_est_rashozhdenie_obyazatelno_napishite_korotkiy_57254e5",
+                  "ui.nazhmite_zavershit_smenu_otkrytye_zakazy_i_aktivnye__bf5d6f4",
+                ].map((key, index) => (
+                  <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-2.5" key={key}>
+                    <span className="grid size-6 place-items-center rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                      {index + 1}
+                    </span>
+                    <span className="pt-0.5">{t(key)}</span>
+                  </li>
+                ))}
               </ol>
             </section>
           )}
@@ -494,7 +552,7 @@ export function EmployeeShiftPage() {
         </div>
 
         {isDemoAccount ? (
-          <aside className="grid content-start gap-4 self-start rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <aside className="grid content-start gap-4 self-start rounded-lg border border-slate-200 bg-white p-4 shadow-sm xl:col-start-2 xl:row-span-2 xl:row-start-1">
             <div className="flex items-center gap-2 text-base font-semibold text-slate-950">
               <Clock3 aria-hidden="true" className="size-5 text-emerald-700" />
               {t('demo.shift.howItWorksTitle')}
@@ -509,72 +567,113 @@ export function EmployeeShiftPage() {
           </aside>
         ) : (
           <form
-          className="grid content-start gap-3 self-start rounded-lg border border-slate-200 bg-white p-3 shadow-sm"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (actualCash === null) {
-              return
-            }
-            if (closeDisabled) {
-              setError('При расхождении укажите комментарий.')
-              return
-            }
-            setConfirmationAction('close')
-          }}
-        >
-          <div className="flex items-center justify-between gap-3">
+            className="grid content-start gap-4 self-start rounded-lg border border-slate-200 bg-white p-4 shadow-sm xl:sticky xl:top-3 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (actualCash === null) {
+                return
+              }
+              if (closeDisabled) {
+                setError('При расхождении укажите комментарий.')
+                return
+              }
+              setConfirmationAction('close')
+            }}
+          >
             <div className="flex items-center gap-2 text-base font-semibold text-slate-950">
-              <Clock3 className="size-5 text-emerald-700" /> Завершить смену
+              <Save aria-hidden="true" className="size-5 text-emerald-700" /> Завершить смену
             </div>
-            <span
-              className={`rounded-md px-2 py-1 text-xs font-semibold ${
-                hasVariance ? 'bg-orange-50 text-orange-800' : 'bg-emerald-50 text-emerald-800'
-              }`}
-            >
-              {hasVariance ? t('employeeShift.variance', { amount: formatMoney(variance) }) : t('ui.balans_5266d4a')}
-            </span>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-            <Input
-              className="sm:max-w-64"
-              id="actual_cash"
-              label="Фактическая наличность"
-              min={0}
-              onChange={(event) => setActualCashInput(event.target.value)}
-              required
-              step="0.01"
-              type="number"
-              value={actualCashInput}
-            />
-            <div className="grid content-center rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-              <span className="text-xs font-medium uppercase text-slate-500">Ожидается</span>
-              <strong className="mt-1 text-base text-slate-950">{formatMoney(expectedCash)}</strong>
+            <div className="grid gap-1.5">
+              <Input
+                className="h-12 text-lg font-semibold tabular-nums"
+                id="actual_cash"
+                inputMode="decimal"
+                label="Фактическая наличность"
+                min={0}
+                onChange={(event) => setActualCashInput(event.target.value)}
+                required
+                step="0.01"
+                suffix={getCurrentCurrencyCode()}
+                type="number"
+                value={actualCashInput}
+              />
+              <span className="text-xs leading-5 text-slate-500">{t('employeeShift.enterActualHint')}</span>
             </div>
-          </div>
 
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-            <span>Комментарий {hasVariance ? '(обязательно)' : ''}</span>
-            <textarea
-              className="min-h-20 rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-              onChange={(event) => setComment(event.target.value)}
-              value={comment}
-            />
-          </label>
-
-          {closeCommentRequired ? (
-            <div className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-xs leading-5 text-orange-900">
-              Есть расхождение по наличности. Добавьте короткий комментарий перед закрытием.
+            <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-200 text-center">
+              <div className="grid gap-1 bg-slate-50 px-2 py-2.5">
+                <span className="text-[11px] font-medium uppercase text-slate-500">Ожидается</span>
+                <strong className="text-sm tabular-nums text-slate-950">{formatAzn(expectedCash)}</strong>
+              </div>
+              <div className="grid gap-1 border-x border-slate-200 bg-slate-50 px-2 py-2.5">
+                <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.actual')}</span>
+                <strong className="text-sm tabular-nums text-slate-950">{actualCash === null ? '—' : formatAzn(actualCash)}</strong>
+              </div>
+              <div
+                className={cn(
+                  'grid gap-1 px-2 py-2.5',
+                  varianceTone === 'ok' && 'bg-emerald-50',
+                  varianceTone === 'short' && 'bg-red-50',
+                  varianceTone === 'over' && 'bg-amber-50',
+                  varianceTone === 'idle' && 'bg-slate-50',
+                )}
+              >
+                <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.difference')}</span>
+                <strong
+                  className={cn(
+                    'text-sm tabular-nums',
+                    varianceTone === 'ok' && 'text-emerald-800',
+                    varianceTone === 'short' && 'text-red-700',
+                    varianceTone === 'over' && 'text-amber-800',
+                    varianceTone === 'idle' && 'text-slate-500',
+                  )}
+                >
+                  {varianceTone === 'idle'
+                    ? '—'
+                    : varianceTone === 'ok'
+                      ? t('employeeShift.matches')
+                      : `${variance > 0 ? '+' : ''}${formatAzn(variance)}`}
+                </strong>
+              </div>
             </div>
-          ) : null}
 
-          <Button disabled={closeDisabled} type="submit">
-            {mutations.close.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            Завершить смену
-          </Button>
-          <div className="text-xs leading-5 text-slate-500">
-            Открытые заказы и активные сессии уйдут в передачу следующей смене.
-          </div>
+            {varianceTone === 'short' || varianceTone === 'over' ? (
+              <div
+                className={cn(
+                  'flex items-start gap-2 rounded-md border px-3 py-2 text-xs leading-5',
+                  varianceTone === 'short' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900',
+                )}
+              >
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  {t(varianceTone === 'short' ? 'employeeShift.shortageHint' : 'employeeShift.surplusHint')}
+                </span>
+              </div>
+            ) : null}
+
+            <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+              <span>
+                Комментарий{' '}
+                {hasVariance ? <span className="text-red-700">*</span> : <span className="font-normal text-slate-500">({t('employeeShift.optional')})</span>}
+              </span>
+              <textarea
+                className={cn(
+                  'min-h-20 rounded-md border bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15',
+                  closeCommentRequired ? 'border-red-300' : 'border-slate-200',
+                )}
+                onChange={(event) => setComment(event.target.value)}
+                value={comment}
+              />
+            </label>
+
+            <Button className="min-h-12 text-base" disabled={closeDisabled || actualCash === null} type="submit">
+              {mutations.close.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              Завершить смену
+            </Button>
+            <p className="text-xs leading-5 text-slate-500">
+              Открытые заказы и активные сессии уйдут в передачу следующей смене.
+            </p>
           </form>
         )}
       </section>

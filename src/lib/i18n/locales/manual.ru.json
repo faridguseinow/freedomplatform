@@ -1243,5 +1243,20 @@
   "alarm.sound.siren": "Сирена",
   "alarm.sound.rapid": "Быстрый пип",
   "alarm.sound.clock": "Будильник",
-  "alarm.sound.emergency": "Тревога"
+  "alarm.sound.emergency": "Тревога",
+  "employeeShift.expectedCashHint": "Наличные, которые должны быть в кассе в конце смены.",
+  "employeeShift.otherCash": "Другие движения наличных",
+  "employeeShift.cardNotInCash": "не входит в кассу",
+  "employeeShift.enterActualHint": "Пересчитайте наличные в кассе и введите сумму.",
+  "employeeShift.actual": "Фактически",
+  "employeeShift.difference": "Разница",
+  "employeeShift.matches": "Совпадает",
+  "employeeShift.shortageHint": "В кассе не хватает денег. Проверьте заказы и оплаты, напишите причину в комментарии.",
+  "employeeShift.surplusHint": "В кассе лишние деньги. Это тоже ошибка: какая-то оплата или заказ записаны неверно. Напишите причину в комментарии.",
+  "employeeShift.optional": "необязательно",
+  "menu.searchPlaceholder": "Поиск по меню",
+  "menu.clearSearch": "Очистить поиск",
+  "menu.all": "Все",
+  "menu.itemsCount": "{{count}} позиций",
+  "menu.noResults": "Ничего не найдено"
 }

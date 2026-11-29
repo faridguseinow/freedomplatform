@@ -1243,5 +1243,20 @@
   "alarm.sound.siren": "Sirena",
   "alarm.sound.rapid": "Sürətli pip",
   "alarm.sound.clock": "Zəngli saat",
-  "alarm.sound.emergency": "Həyəcan"
+  "alarm.sound.emergency": "Həyəcan",
+  "employeeShift.expectedCashHint": "Növbənin sonunda kassada olmalı olan nağd pul.",
+  "employeeShift.otherCash": "Digər nağd hərəkətlər",
+  "employeeShift.cardNotInCash": "kassaya daxil deyil",
+  "employeeShift.enterActualHint": "Kassadakı nağd pulu sayın və məbləği daxil edin.",
+  "employeeShift.actual": "Faktiki",
+  "employeeShift.difference": "Fərq",
+  "employeeShift.matches": "Uyğundur",
+  "employeeShift.shortageHint": "Kassada pul çatmır. Sifarişləri və ödənişləri yoxlayın, səbəbi şərhdə yazın.",
+  "employeeShift.surplusHint": "Kassada artıq pul var. Bu da səhvdir: hansısa ödəniş və ya sifariş düzgün yazılmayıb. Səbəbi şərhdə yazın.",
+  "employeeShift.optional": "istəyə görə",
+  "menu.searchPlaceholder": "Menyuda axtar",
+  "menu.clearSearch": "Axtarışı təmizlə",
+  "menu.all": "Hamısı",
+  "menu.itemsCount": "{{count}} mövqe",
+  "menu.noResults": "Heç nə tapılmadı"
 }
