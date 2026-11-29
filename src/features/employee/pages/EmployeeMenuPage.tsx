@@ -25,11 +25,19 @@ type MenuItem = {
   trackStock?: boolean | null
   unitName?: string | null
   availableQuantity?: number | null
-  componentPreview?: unknown
   componentsNames?: string[]
 }
 
 type ComboPreviewEntry = Record<string, unknown>
+
+const readPreviewName = (entry: ComboPreviewEntry) => {
+  const name =
+    entry.name || entry.name_snapshot || entry.product_name || entry.service_name || entry.component_name
+  return name ? String(name) : null
+}
+
+const readPreviewQuantity = (entry: ComboPreviewEntry) =>
+  entry.quantity ?? entry.qty ?? entry.count ?? entry.amount ?? entry.component_quantity ?? null
 
 const formatQuantity = (value: number | null | undefined) => {
   if (value === null || value === undefined) return null
@@ -86,18 +94,21 @@ export function EmployeeMenuPage() {
       // try to parse component_preview to an array of component names with quantities
       let componentsNames: string[] = []
       try {
-        const preview: unknown = c.component_preview
-        const raw: unknown = Array.isArray(preview) ? preview : JSON.parse(typeof preview === 'string' ? preview : '[]')
+        const preview = c.component_preview
+        const raw = Array.isArray(preview)
+          ? preview
+          : typeof preview === 'string'
+            ? JSON.parse(preview)
+            : []
         if (Array.isArray(raw)) {
           componentsNames = raw
-            .map((entry: unknown) => {
-              const x = (entry ?? {}) as ComboPreviewEntry
-              const name = x.name || x.name_snapshot || x.product_name || x.service_name || x.component_name
-              const qty = x.quantity ?? x.qty ?? x.count ?? x.amount ?? x.component_quantity ?? null
+            .map((x: ComboPreviewEntry) => {
+              const name = readPreviewName(x)
+              const qty = readPreviewQuantity(x)
               if (!name) return null
-              return qty ? `${name} ×${qty}` : String(name)
+              return qty ? `${name} ×${String(qty)}` : name
             })
-            .filter(Boolean) as string[]
+            .filter((name): name is string => Boolean(name))
         }
       } catch {
         componentsNames = []
@@ -112,7 +123,6 @@ export function EmployeeMenuPage() {
         categoryId: c.category_id ?? null,
         availableQuantity: c.available_quantity ?? null,
         sortOrder: 0,
-        componentPreview: c.component_preview ?? null,
         componentsNames,
       }
     }),

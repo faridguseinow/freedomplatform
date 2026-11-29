@@ -2,6 +2,7 @@ import {
   Activity,
   BriefcaseBusiness,
   Building2,
+  CircleHelp,
   Box,
   Clock3,
   Eye,
@@ -144,6 +145,12 @@ export const adminNavItems: NavItem[] = [
     icon: Settings,
     mobileOrder: 5,
   },
+  {
+    label: 'Справка',
+    path: '/admin/help',
+    icon: CircleHelp,
+    mobile: false,
+  },
 ]
 
 export const employeeNavItems: NavItem[] = [
@@ -164,6 +171,9 @@ export const employeeNavItems: NavItem[] = [
     icon: Package,
   },
 ]
+
+// Help for employees opens from the user menu at the bottom, not from the sidebar.
+export const employeeHelpPath = '/employee/help'
 
 export const pageTitles = [
   ...platformNavItems,
@@ -191,4 +201,5 @@ export const pageTitles = [
   { label: 'Финансовый период', path: '/platform/finance/periods', icon: Landmark },
   { label: 'Рабочая панель', path: '/employee/workspace', icon: BriefcaseBusiness },
   ...employeeNavItems,
+  { label: 'Справка', path: employeeHelpPath, icon: CircleHelp },
 ]

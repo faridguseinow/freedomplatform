@@ -1,3 +1,4 @@
+import { HelpLink } from '../../help/components/HelpLink'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,6 +23,7 @@ import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal, ModalCloseButton } from '../../../components/ui/Modal'
 import { useAuth } from '../../../hooks/useAuth'
+import { ResetUserMfaSection } from '../../auth/components/OrganizationMfaControls'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { supabase } from '../../../lib/supabase/client'
 import type {
@@ -490,7 +492,7 @@ export function AdminEmployeesPage() {
         <div className="grid gap-2">
           <h2 className="text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
             Сотрудники
-          </h2>
+          <HelpLink section="employees" /></h2>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Управление сотрудниками и их доступом к организации.
           </p>
@@ -1019,6 +1021,10 @@ export function AdminEmployeesPage() {
                 </div>
               ) : null}
             </section>
+
+            {selectedEmployee.role === 'employee' ? (
+              <ResetUserMfaSection organizationId={organizationId} userId={selectedEmployee.user_id} />
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Input

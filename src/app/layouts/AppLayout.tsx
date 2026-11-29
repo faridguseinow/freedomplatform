@@ -1,3 +1,4 @@
+import { getCurrentCurrencyCode, setCurrentCurrencyCode } from '../../lib/money/currency'
 import { ArrowLeft, HandCoins, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -11,7 +12,7 @@ import { EmployeeLockScreen } from '../../features/employee/components/EmployeeL
 import { useAuth } from '../../hooks/useAuth'
 import { useI18n } from '../../lib/i18n/I18nContext'
 import { ROLE_LABEL, USER_ROLES } from '../../types/roles'
-import { pageTitles, type NavItem } from '../router/routes'
+import { employeeHelpPath, pageTitles, type NavItem } from '../router/routes'
 import {
   getCurrentAppHost,
   getPlatformAdminUrl,
@@ -52,6 +53,8 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
   const navigate = useNavigate()
   const { clearOrganizationView, currentOrganization, profile, role, signOut, user } = useAuth()
   const { locale, t } = useI18n()
+  // Money helpers read the active organization's currency synchronously during render.
+  setCurrentCurrencyCode(currentOrganization?.currency_code)
   const sidebarProfileMenuRef = useRef<HTMLDivElement | null>(null)
   const headerProfileMenuRef = useRef<HTMLDivElement | null>(null)
   const mobileProfileMenuRef = useRef<HTMLDivElement | null>(null)
@@ -145,6 +148,11 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
     clearOrganizationView()
     setIsUserMenuOpen(false)
     window.location.assign(getPlatformAdminUrl())
+  }
+
+  const handleOpenHelp = () => {
+    setIsUserMenuOpen(false)
+    navigate(getTenantRoutePath(employeeHelpPath, currentOrganization?.slug))
   }
 
   const handleBackToAdmin = () => {
@@ -277,6 +285,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                     className={cn('absolute bottom-full z-50 mb-2', sidebarCollapsed ? 'left-2 w-72' : 'inset-x-2')}
                     displayName={displayName}
                     onBackToAdmin={isOrganizationAdminEmployeeView ? handleBackToAdmin : undefined}
+                    onOpenHelp={isEmployeeArea ? handleOpenHelp : undefined}
                     onExitOrganizationView={isPlatformOwnerOrganizationView ? handleExitOrganizationView : undefined}
                     onSignOut={handleSignOut}
                     organizationName={currentOrganization?.name ?? null}
@@ -328,6 +337,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                       className="absolute right-0 top-full z-50 mt-2 w-72"
                       displayName={displayName}
                     onBackToAdmin={isOrganizationAdminEmployeeView ? handleBackToAdmin : undefined}
+                    onOpenHelp={isEmployeeArea ? handleOpenHelp : undefined}
                     onExitOrganizationView={isPlatformOwnerOrganizationView ? handleExitOrganizationView : undefined}
                     onSignOut={handleSignOut}
                     organizationName={currentOrganization?.name ?? null}
@@ -397,6 +407,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
           className="fixed inset-x-2 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.25rem)] z-40 md:hidden"
           displayName={displayName}
                     onBackToAdmin={isOrganizationAdminEmployeeView ? handleBackToAdmin : undefined}
+                    onOpenHelp={isEmployeeArea ? handleOpenHelp : undefined}
                     onExitOrganizationView={isPlatformOwnerOrganizationView ? handleExitOrganizationView : undefined}
                     onSignOut={handleSignOut}
                     organizationName={currentOrganization?.name ?? null}
@@ -444,7 +455,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                             <td className="whitespace-nowrap px-3 py-3">{formatDateKey(debt.incurred_on)}</td>
                             <td className={`whitespace-nowrap px-3 py-3 ${isOverdue ? 'font-semibold text-red-800' : ''}`}>{formatDateKey(debt.due_on)}</td>
                             <td className={`whitespace-nowrap px-3 py-3 text-right font-semibold ${isOverdue ? 'text-red-800' : 'text-emerald-700'}`}>
-                              {new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(debt.balance_amount))} AZN
+                              {new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(debt.balance_amount))} {getCurrentCurrencyCode()}
                             </td>
                           </tr>
                         )

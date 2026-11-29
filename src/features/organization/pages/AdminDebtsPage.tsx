@@ -1,3 +1,5 @@
+import { HelpLink } from '../../help/components/HelpLink'
+import { getCurrentCurrencyCode } from '../../../lib/money/currency'
 import { Archive, Banknote, CreditCard, HandCoins, Loader2, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -20,7 +22,7 @@ const canBeArchived = (debt: CustomerDebtRow) =>
   !isArchived(debt) && (debt.status === 'paid' || debt.status === 'written_off')
 
 const formatMoney = (value: number) =>
-  `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} AZN`
+  `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} ${getCurrentCurrencyCode()}`
 
 const formatDate = (value: string | null) =>
   value ? new Intl.DateTimeFormat(getCurrentLocale()).format(new Date(`${value}T00:00:00`)) : '—'
@@ -204,7 +206,7 @@ export function AdminDebtsPage() {
   return (
     <section className="grid gap-5">
       <header className="grid gap-1">
-        <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">{t('debt.pageTitle')}</h2>
+        <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">{t('debt.pageTitle')}<HelpLink section="debts" /></h2>
         <p className="text-sm text-slate-600">{t('debt.pageDescription')}</p>
       </header>
 

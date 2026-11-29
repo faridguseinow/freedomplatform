@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, Languages, LayoutDashboard, LogOut } from 'lucide-react'
+import { ArrowLeft, Building2, CircleHelp, Languages, LayoutDashboard, LogOut } from 'lucide-react'
 import { forwardRef, type ReactNode } from 'react'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { ThemeToggle } from '../../components/common/ThemeToggle'
@@ -14,6 +14,7 @@ type UserMenuPanelProps = {
   showPreferences: boolean
   onExitOrganizationView?: (() => void) | undefined
   onBackToAdmin?: (() => void) | undefined
+  onOpenHelp?: (() => void) | undefined
   onSignOut: () => void
   /** Направление появления: из-под кнопки вверх (боковое/мобильное меню) или вниз (шапка). */
   origin: 'bottom' | 'top'
@@ -51,6 +52,7 @@ export const UserMenuPanel = forwardRef<HTMLDivElement, UserMenuPanelProps>(func
     displayName,
     onBackToAdmin,
     onExitOrganizationView,
+    onOpenHelp,
     onSignOut,
     organizationName,
     origin,
@@ -106,6 +108,11 @@ export const UserMenuPanel = forwardRef<HTMLDivElement, UserMenuPanelProps>(func
       {onBackToAdmin ? (
         <MenuAction icon={<LayoutDashboard aria-hidden="true" className="size-4 text-slate-500" />} onClick={onBackToAdmin}>
           {t('ui.v_adminku_52b63ae')}
+        </MenuAction>
+      ) : null}
+      {onOpenHelp ? (
+        <MenuAction icon={<CircleHelp aria-hidden="true" className="size-4 text-slate-500" />} onClick={onOpenHelp}>
+          {t('Справка')}
         </MenuAction>
       ) : null}
       <MenuAction icon={<LogOut aria-hidden="true" className="size-4" />} onClick={onSignOut} tone="danger">
