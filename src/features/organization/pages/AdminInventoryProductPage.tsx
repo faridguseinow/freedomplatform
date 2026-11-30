@@ -1,5 +1,6 @@
 import { ArrowLeft, Clock3, PackageMinus, PackagePlus } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { BackLink } from '../../../components/ui/BackLink'
+import { useParams } from 'react-router-dom'
 import { EmptyState } from '../../../components/common/EmptyState'
 import { formatUnitName, formatUnitsInText } from '../../../lib/i18n/formatUnitName'
 import { useI18n } from '../../../lib/i18n/I18nContext'
@@ -39,17 +40,13 @@ export function AdminInventoryProductPage() {
   return (
     <section className="grid gap-5">
       <header className="grid gap-4">
-        <Link
-          className="inline-flex w-fit items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950"
-          to="/admin/inventory"
-        >
-          <ArrowLeft className="size-4" />
-          {t('ui.sklad_ae1170e')}
-        </Link>
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">
-            {t('ui.istoriya_tovara_9901b41')}{product?.name ? `: ${product.name}` : ''}
-          </h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink to="/admin/inventory" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">
+              {t('ui.istoriya_tovara_9901b41')}{product?.name ? `: ${product.name}` : ''}
+            </h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             {t('ui.poslednie_dvizheniya_po_tovaru_pokazano_do_100_zapis_2d84f16')}
           </p>

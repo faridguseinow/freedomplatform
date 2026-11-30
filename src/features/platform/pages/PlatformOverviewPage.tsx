@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { ArrowUpRight, Loader2 } from 'lucide-react'
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -49,11 +50,13 @@ type ChartPoint = {
   revenue: number
 }
 
-const money = (value: number | null | undefined) =>
+const formatPlainMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), {
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
   }).format(value ?? 0)
+
+const money = (value: number | null | undefined) => `${formatPlainMoney(value)} ${getCurrencySymbol()}`
 
 function formatBakuDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en', {

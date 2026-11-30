@@ -1,5 +1,6 @@
+import { getCurrencySymbol } from '../../../lib/money/currency'
+import { BackLink } from '../../../components/ui/BackLink'
 import {
-  ArrowLeft,
   ArrowRight,
   Banknote,
   CalendarDays,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { CatalogImage } from '../../../components/common/CatalogImage'
-import { Button } from '../../../components/ui/Button'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import type {
@@ -29,8 +29,11 @@ import { orderStatusLabel } from '../../orders/employeeOrdersApi'
 import { formatOrderDisplayNumber } from '../../orders/orderDisplay'
 import { useAdminOrderDetail } from '../../orders/ordersApi'
 
+const formatQuantity = (value: number | null | undefined) =>
+  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 3 }).format(value ?? 0)
+
 const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+  `${formatQuantity(value)} ${getCurrencySymbol()}`
 
 const formatDateTime = (value: string | null | undefined) => {
   if (!value) return '—'
@@ -96,9 +99,7 @@ export function AdminOrderDetailPage() {
 
   if (!detailQuery.data) return (
     <section className="grid gap-4">
-      <Button type="button" variant="secondary">
-        <Link className="inline-flex items-center gap-2" to="/admin/orders"><ArrowLeft className="size-4" /> {t('adminOrderDetail.back')}</Link>
-      </Button>
+      <div><BackLink to="/admin/orders" /></div>
       <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{t('adminOrderDetail.notFound')}</div>
     </section>
   )
@@ -111,14 +112,15 @@ export function AdminOrderDetailPage() {
 
   return (
     <section className="grid gap-5">
-      <div><Button type="button" variant="secondary"><Link className="inline-flex items-center gap-2" to="/admin/orders"><ArrowLeft className="size-4" /> {t('adminOrderDetail.back')}</Link></Button></div>
-
       <header className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-          <div className="grid gap-1">
-            <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">
-              {formatOrderDisplayNumber(order.order_number, order.customer_label)}
-            </h2>
+          <div className="grid min-w-0 gap-1">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <BackLink to="/admin/orders" />
+              <h2 className="min-w-0 truncate text-2xl font-semibold text-slate-950 sm:text-3xl">
+                {formatOrderDisplayNumber(order.order_number, order.customer_label)}
+              </h2>
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
               <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" />{order.current_place_name_snapshot ?? t('adminOrderDetail.noPlace')}</span>
               <span className={statusTone(order.status)}>{t(orderStatusLabel[order.status] ?? order.status)}</span>
@@ -178,7 +180,7 @@ export function AdminOrderDetailPage() {
                     <div className="flex flex-wrap items-center gap-2"><div className="font-semibold text-slate-950">{item.name_snapshot}</div><span className={statusTone(item.status)}>{t(itemStatusLabel[item.status])}</span></div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
                       <span>{t('adminOrderDetail.type')}: {t(itemTypeLabel[item.item_type])}</span>
-                      <span>{t('adminOrderDetail.quantity')}: {formatMoney(item.quantity)}</span>
+                      <span>{t('adminOrderDetail.quantity')}: {formatQuantity(item.quantity)}</span>
                       <span>{t('adminOrderDetail.unitPrice')}: {formatMoney(item.unit_price)}</span>
                     </div>
                     <div className="inline-flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays className="size-3.5" /> {formatDateTime(item.added_at)}</div>
@@ -205,7 +207,7 @@ export function AdminOrderDetailPage() {
         <div className="grid items-start gap-3 md:grid-cols-2">
           <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex items-center gap-2 font-semibold text-slate-950"><PackageCheck className="size-5 text-emerald-700" /> {t('adminOrderDetail.reservations')}</div>
-            {reservations.map((reservation) => <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm" key={reservation.id}><div className="grid gap-1"><span className="font-medium text-slate-900">{itemById.get(reservation.order_item_id)?.name_snapshot ?? t('adminOrderDetail.product')}</span><span className={statusTone(reservation.status)}>{t(reservationStatusLabel[reservation.status])}</span></div><span className="font-semibold text-slate-950">{formatMoney(reservation.quantity)} {t('adminOrderDetail.units')}</span></div>)}
+            {reservations.map((reservation) => <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm" key={reservation.id}><div className="grid gap-1"><span className="font-medium text-slate-900">{itemById.get(reservation.order_item_id)?.name_snapshot ?? t('adminOrderDetail.product')}</span><span className={statusTone(reservation.status)}>{t(reservationStatusLabel[reservation.status])}</span></div><span className="font-semibold text-slate-950">{formatQuantity(reservation.quantity)} {t('adminOrderDetail.units')}</span></div>)}
             {!reservations.length ? <div className="text-sm text-slate-600">{t('adminOrderDetail.noReservations')}</div> : null}
           </div>
           <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

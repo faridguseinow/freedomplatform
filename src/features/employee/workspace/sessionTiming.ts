@@ -1,4 +1,5 @@
 import type { EmployeeWorkspacePlaceRow } from '../../../lib/supabase/database.types'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 
 /** Расчёт времени и стоимости сессий рабочего места (чистые функции, без React). */
@@ -88,4 +89,4 @@ export const getSessionGraceNotice = (place: EmployeeWorkspacePlaceRow, nowMs: n
 export const formatMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
 
-export const formatAzn = (value: number | null | undefined) => `${formatMoney(value)} AZN`
+export const formatAzn = (value: number | null | undefined) => `${formatMoney(value)} ${getCurrencySymbol()}`

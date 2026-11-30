@@ -1,4 +1,5 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useI18n } from '../../../lib/i18n/I18nContext'
@@ -9,10 +10,12 @@ import { todayDate } from '../financeApi'
 import { usePlatformOrganizationFinance, usePlatformFinanceSummary } from '../platformFinanceApi'
 import { usePlatformSharePayments } from '../platformShareApi'
 
-const money = (value: number | null | undefined) =>
+const formatPlainMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(
     value ?? 0,
   )
+
+const money = (value: number | null | undefined) => `${formatPlainMoney(value)} ${getCurrencySymbol()}`
 
 const statusLabel: Record<string, string> = {
   open: 'Открыт',

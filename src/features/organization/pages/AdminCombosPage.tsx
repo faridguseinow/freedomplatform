@@ -1,8 +1,10 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Archive, Edit3, Gift, Loader2, Plus, RotateCcw, Save, X } from 'lucide-react'
+import { Archive, Edit3, Gift, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react'
 import { CatalogImage } from '../../../components/common/CatalogImage'
 import { useMemo, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
@@ -249,7 +251,10 @@ export function AdminCombosPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Комбо<HelpLink section="catalog" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Комбо<HelpLink section="catalog" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Наборы из товаров и услуг с автоматической проверкой складской доступности.
           </p>
@@ -257,68 +262,92 @@ export function AdminCombosPage() {
         <Button onClick={openCreate} type="button"><Plus className="size-4" />Создать комбо</Button>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[1fr_auto]">
-        <Input id="combo_search" label="Поиск" onChange={(event) => setSearch(event.target.value)} value={search} />
-        <div className="flex flex-wrap items-end gap-2">
-          {(['all', 'active', 'inactive', 'archived'] as const).map((item) => (
-            <button className={cn('min-h-10 rounded-md border px-3 text-sm font-medium', statusFilter === item ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600')} key={item} onClick={() => setStatusFilter(item)} type="button">
-              {item === 'all' ? 'Все' : comboStatusLabel[item]}
-            </button>
-          ))}
-        </div>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Поиск"
+            type="search"
+            value={search}
+          />
+        </label>
+        <FilterMenu
+          groups={[{
+            key: 'status',
+            label: 'Статус',
+            defaultValue: 'active',
+            value: statusFilter,
+            options: (['all', 'active', 'inactive', 'archived'] as const).map((item) => ({
+              value: item,
+              label: item === 'all' ? 'Все' : comboStatusLabel[item],
+            })),
+          }]}
+          onApply={(values) => setStatusFilter((values.status ?? 'active') as StatusFilter)}
+        />
       </div>
 
       {combosQuery.isLoading ? <SkeletonList rows={4} /> : null}
       {!combosQuery.isLoading && !visibleCombos.length ? <EmptyState description="Создайте первое fixed-комбо из товаров и услуг." icon={Gift} title="Комбо пока нет" /> : null}
 
-      <div className="grid gap-3">
+      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-1">
         {visibleCombos.map((combo) => {
           const availability = availabilityByCombo.get(combo.id)
           const basePrice = regularPrice(combo.id)
           const discount = Math.max(0, basePrice - combo.sale_price)
           return (
-            <article className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[1fr_auto]" key={combo.id}>
-              <div className="min-w-0">
-                <div className="flex items-start gap-3">
-                  <CatalogImage alt={combo.name} imagePath={combo.image_path} className="size-10 rounded-full" />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-base font-semibold text-slate-950">{combo.name}</h3>
-                      <span className={cn('rounded-md px-2 py-1 text-xs font-medium', combo.status === 'active' ? 'bg-success-50 text-success-800' : combo.status === 'inactive' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600')}>{comboStatusLabel[combo.status]}</span>
-                      <span className={availability?.is_available ? 'rounded-md bg-cyan-50 px-2 py-1 text-xs font-medium text-cyan-800' : 'rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-700'}>
-                        {availability?.is_available ? t('combo.available', { count: availability.available_quantity ?? '∞' }) : t('ui.net_v_nalichii_44fb78a')}
+            <article
+              className={cn(
+                'flex min-w-0 items-start gap-3 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm sm:items-center sm:p-3',
+                combo.status !== 'active' && 'opacity-75',
+              )}
+              key={combo.id}
+            >
+              <CatalogImage alt={combo.name} imagePath={combo.image_path} className="size-14 shrink-0 sm:size-16" />
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-[15px] font-semibold text-slate-950">{combo.name}</h3>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm font-semibold tabular-nums text-emerald-800">{formatNumber(combo.sale_price)} {getCurrencySymbol()}</span>
+                  {discount > 0 ? (
+                    <>
+                      <span className="text-xs tabular-nums text-slate-400 line-through">{formatNumber(basePrice)} {getCurrencySymbol()}</span>
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        −{basePrice > 0 ? Math.round((discount / basePrice) * 100) : 0}%
                       </span>
-                    </div>
-                    <p className="mt-1 text-sm text-slate-600">{componentSummary(combo.id) || 'Состав не заполнен.'}</p>
-                    <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                      <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                        <dt className="text-[11px] font-semibold uppercase text-slate-500">{t('Обычная цена')}</dt>
-                        <dd className="mt-1 font-semibold text-slate-950">{formatNumber(basePrice)} {getCurrentCurrencyCode()}</dd>
-                      </div>
-                      <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
-                        <dt className="text-[11px] font-semibold uppercase text-emerald-700">{t('Цена комбо')}</dt>
-                        <dd className="mt-1 font-semibold text-emerald-950">{formatNumber(combo.sale_price)} {getCurrentCurrencyCode()}</dd>
-                      </div>
-                      <div className="rounded-md border border-cyan-200 bg-cyan-50 px-3 py-2">
-                        <dt className="text-[11px] font-semibold uppercase text-cyan-700">{t('Выгода')}</dt>
-                        <dd className="mt-1 font-semibold text-cyan-950">{formatNumber(discount)} {getCurrentCurrencyCode()}</dd>
-                      </div>
-                      <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
-                        <dt className="text-[11px] font-semibold uppercase text-slate-500">{t('Скидка')}</dt>
-                        <dd className="mt-1 font-semibold text-slate-950">{basePrice > 0 ? `${Math.round((discount / basePrice) * 100)}%` : '-'}</dd>
-                      </div>
-                    </dl>
-                  </div>
+                    </>
+                  ) : null}
+                  <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', combo.status === 'active' ? 'bg-success-50 text-success-800' : combo.status === 'inactive' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600')}>{comboStatusLabel[combo.status]}</span>
+                  <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', availability?.is_available ? 'bg-slate-100 text-slate-600' : 'bg-red-50 text-red-700')}>
+                    {availability?.is_available ? t('combo.available', { count: availability.available_quantity ?? '∞' }) : t('ui.net_v_nalichii_44fb78a')}
+                  </span>
                 </div>
+                <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{componentSummary(combo.id) || 'Состав не заполнен.'}</p>
               </div>
-              <div className="flex flex-wrap gap-2 lg:justify-end">
-                <Button onClick={() => openEdit(combo)} type="button" variant="secondary">
-                  <Edit3 className="size-4" />Редактировать
-                </Button>
-                <Button onClick={() => comboMutations.setStatus.mutate({ id: combo.id, status: combo.status === 'archived' ? 'active' : 'archived' })} type="button" variant={combo.status === 'archived' ? 'secondary' : 'danger'}>
-                  {combo.status === 'archived' ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}
-                  {combo.status === 'archived' ? 'Восстановить' : 'Архивировать'}
-                </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  aria-label="Редактировать"
+                  className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                  onClick={() => openEdit(combo)}
+                  title="Редактировать"
+                  type="button"
+                >
+                  <Edit3 aria-hidden="true" className="size-4" />
+                </button>
+                <button
+                  aria-label={combo.status === 'archived' ? 'Восстановить' : 'Архивировать'}
+                  className={cn(
+                    'inline-flex size-9 items-center justify-center rounded-md transition-colors disabled:opacity-50',
+                    combo.status === 'archived' ? 'text-slate-600 hover:bg-slate-100' : 'text-red-700 hover:bg-red-50',
+                  )}
+                  disabled={comboMutations.setStatus.isPending}
+                  onClick={() => comboMutations.setStatus.mutate({ id: combo.id, status: combo.status === 'archived' ? 'active' : 'archived' })}
+                  title={combo.status === 'archived' ? 'Восстановить' : 'Архивировать'}
+                  type="button"
+                >
+                  {combo.status === 'archived' ? <RotateCcw aria-hidden="true" className="size-4" /> : <Archive aria-hidden="true" className="size-4" />}
+                </button>
               </div>
             </article>
           )

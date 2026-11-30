@@ -1,4 +1,5 @@
 import { Loader2, Save } from 'lucide-react'
+import { BackLink } from '../../../components/ui/BackLink'
 import { Button } from '../../../components/ui/Button'
 import { useAuth } from '../../../hooks/useAuth'
 import {
@@ -16,7 +17,10 @@ export function AdminNotificationSettingsPage() {
   return (
     <section className="grid gap-5">
       <header className="grid gap-2">
-        <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Telegram уведомления</h2>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <BackLink to="/admin/settings" />
+          <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Telegram уведомления</h2>
+        </div>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
           Chat ID хранится в настройках организации. Bot token должен быть только в Edge Function secret `TELEGRAM_BOT_TOKEN`.
         </p>

@@ -20,7 +20,7 @@ import { Input } from '../../../components/ui/Input'
 import { useAuth } from '../../../hooks/useAuth'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { getCurrentAppHost } from '../../../lib/routing/appHost'
-import { getRoleHomePath, USER_ROLES } from '../../../types/roles'
+import { getRoleHomePath, ROLE_HOME_PATH, USER_ROLES, type UserRole } from '../../../types/roles'
 import { MFA_REQUIRED, type DemoRole, type OrganizationLoginBrand } from '../AuthContext'
 
 const loginSchema = z.object({
@@ -107,10 +107,26 @@ export function LoginPage() {
       ? `${location.state.from.pathname}${'search' in location.state.from && typeof location.state.from.search === 'string' ? location.state.from.search : ''}`
       : null
 
+  // The page remembered at sign-out belongs to the previous account. Return there only when it
+  // matches the new role's area (an admin may open employee pages, but should land in the admin
+  // cabinet). The demo always opens the home of the chosen role.
+  const getLandingPath = (nextRole: UserRole) => {
+    const home = getRoleHomePath(nextRole)
+    if (!requestedPath || isDemoHost) return home
+    const area = ROLE_HOME_PATH[nextRole]
+    // Paths look like /admin/orders or /<organization>/admin/orders.
+    const path = requestedPath.split('?')[0] ?? ''
+    const matchesArea =
+      nextRole === USER_ROLES.platformOwner || path.endsWith(area) || path.includes(`${area}/`)
+    return matchesArea ? requestedPath : home
+  }
+
   useEffect(() => {
     if (user && role) {
-      navigate(requestedPath ?? getRoleHomePath(role), { replace: true })
+      navigate(getLandingPath(role), { replace: true })
     }
+    // getLandingPath only reads requestedPath and the host.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, requestedPath, role, user])
 
   const onSubmit = handleSubmit(async (values) => {
@@ -130,7 +146,7 @@ export function LoginPage() {
         return
       }
 
-      navigate(requestedPath ?? getRoleHomePath(nextRole), { replace: true })
+      navigate(getLandingPath(nextRole), { replace: true })
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Не удалось войти.')
     }
@@ -152,7 +168,7 @@ export function LoginPage() {
   }
 
   if (user && role) {
-    return <Navigate replace to={requestedPath ?? getRoleHomePath(role)} />
+    return <Navigate replace to={getLandingPath(role)} />
   }
 
   if (isDemoHost) {

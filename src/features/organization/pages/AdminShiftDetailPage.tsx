@@ -1,8 +1,10 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
-import { ArrowLeft, Banknote, Calculator, ChevronDown, CreditCard, GripHorizontal, Loader2, ReceiptText, Timer, Trash2, X } from 'lucide-react'
+import { BackLink } from '../../../components/ui/BackLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
+import { Banknote, Calculator, ChevronDown, CreditCard, GripHorizontal, Loader2, ReceiptText, Timer, Trash2, X } from 'lucide-react'
 import type { ComponentType, CSSProperties, PointerEvent } from 'react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
 import { useAuth } from '../../../hooks/useAuth'
 import { getTenantRoutePath } from '../../../lib/routing/appHost'
@@ -14,7 +16,7 @@ import { formatOrderDisplayNumber } from '../../orders/orderDisplay'
 import { shiftStatusLabel, useAdminShiftDetail, useAdminShiftMutations } from '../../shifts/shiftsApi'
 
 const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0) + ' ' + getCurrencySymbol()
 
 const formatFormulaNumber = (value: number | null | undefined) => {
   const normalizedValue = Number(value ?? 0)
@@ -95,8 +97,10 @@ const formatDuration = (startedAt: string | null | undefined, endedAt: string | 
   if (!startedAt) return '-'
   const end = endedAt ? new Date(endedAt).getTime() : Date.now()
   const totalMinutes = Math.max(0, Math.round((end - new Date(startedAt).getTime()) / 60_000))
-  const hours = Math.floor(totalMinutes / 60)
+  const days = Math.floor(totalMinutes / (24 * 60))
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60)
   const minutes = totalMinutes % 60
+  if (days > 0) return t('common.durationDaysHours', { days, hours })
   return hours
     ? t('common.durationHoursMinutes', { hours, minutes })
     : t('common.durationMinutes', { minutes })
@@ -488,22 +492,17 @@ export function AdminShiftDetailPage() {
 
   return (
     <section className="grid gap-5">
-      <div>
-        <Button type="button" variant="secondary">
-          <Link className="inline-flex items-center gap-2" to={buildAdminPath('/admin/shifts')}>
-            <ArrowLeft className="size-4" /> {t("ui.nazad_f6dab07")}
-          </Link>
-        </Button>
-      </div>
-
       <header className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-start gap-2 sm:gap-3">
+            <BackLink className="mt-1" to="/admin/shifts" />
+            <div className="min-w-0">
             <p className="text-xs font-medium uppercase text-slate-500">{t("ui.detali_smeny_82faaf9")}</p>
-            <h2 className="mt-1 text-2xl font-semibold text-slate-950 sm:text-3xl">{employeeName}</h2>
+            <h2 className="mt-1 truncate text-2xl font-semibold text-slate-950 sm:text-3xl">{employeeName}</h2>
             <p className="mt-1 text-sm text-slate-600">
               {currentOrganization?.name ?? t("ui.organizatsiya_48b493a")} · {shift.business_date} · {shift.shift_template_name ?? t("ui.bez_shablona_2e1a5ce")}
             </p>
+            </div>
           </div>
           <span className={statusTone(shift.status)}>{t(shiftStatusLabel[shift.status])}</span>
         </div>
@@ -649,29 +648,29 @@ export function AdminShiftDetailPage() {
           </div>
         </div>
         {orders.length ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
+          <div>
+            <table className="w-full table-fixed divide-y divide-slate-100 text-sm">
               <thead className="text-left text-xs font-medium uppercase text-slate-500">
                 <tr>
                   <th className="py-2 pr-3">{t("ui.nomer_zakaza_a054d51")}</th>
                   <th className="py-2 pr-3">{t("ui.mesto_8e2fe02")}</th>
                   <th className="py-2 pr-3">{t("ui.status_f7f293b")}</th>
-                  <th className="py-2 pr-3">{t("ui.otkryt_3568fc6")}</th>
-                  <th className="py-2 pr-3">{t("ui.zakryt_oplachen_38607fc")}</th>
-                  <th className="py-2 text-right">{t("ui.summa_99d7408")}</th>
+                  <th className="hidden py-2 pr-3 md:table-cell">{t("ui.otkryt_3568fc6")}</th>
+                  <th className="hidden py-2 pr-3 md:table-cell">{t("ui.zakryt_oplachen_38607fc")}</th>
+                  <th className="w-24 py-2 text-right">{t("ui.summa_99d7408")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sortedOrders.map((order) => (
                   <tr key={order.id}>
-                    <td className="py-2 pr-3 font-semibold text-slate-950">
+                    <td className="truncate py-2 pr-3 font-semibold text-slate-950">
                       {formatOrderDisplayNumber(order.order_number, order.customer_label)}
                     </td>
-                    <td className="py-2 pr-3 text-slate-600">{order.current_place_name_snapshot ?? t("ui.bez_mesta_da3a88d")}</td>
+                    <td className="truncate py-2 pr-3 text-slate-600">{order.current_place_name_snapshot ?? t("ui.bez_mesta_da3a88d")}</td>
                     <td className="py-2 pr-3"><span className={statusTone(order.status)}>{t(orderStatusLabel[order.status] ?? order.status)}</span></td>
-                    <td className="py-2 pr-3 text-slate-600">{formatDateTime(order.opened_at)}</td>
-                    <td className="py-2 pr-3 text-slate-600">{formatDateTime(order.closed_at)}</td>
-                    <td className="py-2 text-right font-semibold text-slate-950">{formatMoney(order.total_amount)}</td>
+                    <td className="hidden truncate py-2 pr-3 text-slate-600 md:table-cell">{formatDateTime(order.opened_at)}</td>
+                    <td className="hidden truncate py-2 pr-3 text-slate-600 md:table-cell">{formatDateTime(order.closed_at)}</td>
+                    <td className="whitespace-nowrap py-2 text-right font-semibold tabular-nums text-slate-950">{formatMoney(order.total_amount)}</td>
                   </tr>
                 ))}
               </tbody>

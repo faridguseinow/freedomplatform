@@ -1,5 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { BackLink } from '../../../components/ui/BackLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { ReceiptText, Sofa, Timer, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { CatalogImage } from '../../../components/common/CatalogImage'
@@ -31,7 +32,7 @@ const placeTypeLabel: Record<PlaceType, string> = {
 const formatMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
 
-const formatAzn = (value: number | null | undefined) => `${formatMoney(value)} ${getCurrentCurrencyCode()}`
+const formatAzn = (value: number | null | undefined) => `${formatMoney(value)} ${getCurrencySymbol()}`
 
 const formatDateTime = (value: string | null | undefined) => {
   if (!value) return '-'
@@ -44,18 +45,29 @@ const formatDateTime = (value: string | null | undefined) => {
   }).format(new Date(value))
 }
 
+const MINUTES_PER_DAY = 24 * 60
+const DAYS_PER_MONTH = 30
+
+/** Human-readable elapsed time: "12 min", "1 h 9 min", "5 days 21 h", "1 month 3 days". */
 const formatElapsed = (
   startedAt: string | null,
   nowMs: number,
   t: (key: string, options?: Record<string, unknown>) => string,
 ) => {
-  if (!startedAt) return '00:00'
-  const totalSeconds = Math.max(0, Math.floor((nowMs - new Date(startedAt).getTime()) / 1000))
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}`
-    : t('common.durationMinutes', { minutes: String(minutes).padStart(2, '0') })
+  if (!startedAt) return t('common.durationMinutes', { minutes: 0 })
+  const totalMinutes = Math.max(0, Math.floor((nowMs - new Date(startedAt).getTime()) / 60_000))
+  const totalDays = Math.floor(totalMinutes / MINUTES_PER_DAY)
+  const hours = Math.floor((totalMinutes % MINUTES_PER_DAY) / 60)
+  const minutes = totalMinutes % 60
+  if (totalDays >= DAYS_PER_MONTH) {
+    return t('common.durationMonthsDays', {
+      months: Math.floor(totalDays / DAYS_PER_MONTH),
+      days: totalDays % DAYS_PER_MONTH,
+    })
+  }
+  if (totalDays > 0) return t('common.durationDaysHours', { days: totalDays, hours })
+  if (hours > 0) return t('common.durationHoursMinutes', { hours, minutes })
+  return t('common.durationMinutes', { minutes })
 }
 
 const calculateCurrentSessionAmount = (place: EmployeeWorkspacePlaceRow, nowMs: number) => {
@@ -168,7 +180,10 @@ export function AdminLiveMonitorPage() {
       <header className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-slate-950">{t("ui.mesta_onlayn_e379342")}<HelpLink section="monitoring" /></h1>
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <BackLink to="/admin" />
+              <h1 className="min-w-0 text-2xl font-semibold text-slate-950">{t("ui.mesta_onlayn_e379342")}<HelpLink section="monitoring" /></h1>
+            </div>
             <p className="mt-1 text-sm text-slate-600">
               {activeShift ? `${t("ui.otkryta_87c42ed")} · ${formatDateTime(activeShift.opened_at)}` : t("ui.smena_ne_otkryta_a04a370")}
             </p>

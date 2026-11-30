@@ -459,7 +459,8 @@ button:disabled {
 
 .theme-dark .text-success-700,
 .theme-dark .text-success-800,
-.theme-dark .text-success-900 {
+.theme-dark .text-success-900,
+.theme-dark .text-success-950 {
   color: #34d399;
 }
 

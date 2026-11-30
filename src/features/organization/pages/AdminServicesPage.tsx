@@ -1,4 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Archive, Box, Edit3, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -17,6 +19,7 @@ import type {
   ServiceRow,
 } from '../../../lib/supabase/database.types'
 import { cn } from '../../../lib/utils/cn'
+import { formatCurrency } from '../../../lib/money/currency'
 import {
   type ServiceInput,
   useCatalogCategories,
@@ -185,21 +188,55 @@ export function AdminServicesPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Услуги<HelpLink section="catalog" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Услуги<HelpLink section="catalog" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">Фиксированные и почасовые услуги организации.</p>
         </div>
         <Button onClick={openCreate} type="button"><Plus className="size-4" />Создать услугу</Button>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>Поиск</span>
-          <span className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" /><input className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" onChange={(event) => setSearch(event.target.value)} placeholder="Название или характеристика" type="search" value={search} /></span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Название или характеристика"
+            type="search"
+            value={search}
+          />
         </label>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'fixed', 'hourly'] as const).map((item) => <button className={cn('min-h-9 rounded-md border px-3 text-sm font-medium', pricingFilter === item ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600')} key={item} onClick={() => setPricingFilter(item)} type="button">{item === 'all' ? 'Все типы' : pricingLabel[item]}</button>)}
-          {(['all', 'active', 'inactive', 'archived'] as const).map((item) => <button className={cn('min-h-9 rounded-md border px-3 text-sm font-medium', statusFilter === item ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600')} key={item} onClick={() => setStatusFilter(item)} type="button">{item === 'all' ? 'Все статусы' : statusLabel[item]}</button>)}
-        </div>
+        <FilterMenu
+          groups={[
+            {
+              key: 'pricing',
+              label: 'Тип цены',
+              defaultValue: 'all',
+              value: pricingFilter,
+              options: (['all', 'fixed', 'hourly'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? 'Все типы' : pricingLabel[item],
+              })),
+            },
+            {
+              key: 'status',
+              label: 'Статус',
+              defaultValue: 'active',
+              value: statusFilter,
+              options: (['all', 'active', 'inactive', 'archived'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? 'Все статусы' : statusLabel[item],
+              })),
+            },
+          ]}
+          onApply={(values) => {
+            setPricingFilter((values.pricing ?? 'all') as PricingFilter)
+            setStatusFilter((values.status ?? 'active') as StatusFilter)
+          }}
+        />
       </div>
 
       {servicesQuery.isLoading ? <SkeletonCardGrid count={6} /> : null}
@@ -207,35 +244,62 @@ export function AdminServicesPage() {
       {!servicesQuery.isLoading && !visibleServices.length ? <EmptyState description="Создайте первую услугу." icon={Box} title="Услуг пока нет" /> : null}
 
       {visibleServices.length ? (
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-1">
-          {visibleServices.map((service) => (
-            <article
-              className="grid gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm sm:gap-3 sm:p-4 lg:grid-cols-[88px_1fr_auto]"
-              key={service.id}
-            >
-              <CatalogImage alt={service.name} className="size-20 self-start sm:size-22" imagePath={service.image_path} />
-              <div className="min-w-0">
-                <div className="grid gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-                  <h3 className="truncate text-sm font-semibold text-slate-950 sm:text-base">{service.name}</h3>
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-md bg-cyan-50 px-2 py-0.5 text-[11px] font-medium text-cyan-800 sm:py-1 sm:text-xs">{pricingLabel[service.pricing_type]}</span>
-                    <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-medium sm:py-1 sm:text-xs', statusClass[service.status])}>{statusLabel[service.status]}</span>
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-1">
+          {visibleServices.map((service) => {
+            const isArchived = service.status === 'archived'
+            const note = service.characteristics || service.description
+            return (
+              <article
+                className={cn(
+                  'flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3',
+                  service.status !== 'active' && 'opacity-75',
+                )}
+                key={service.id}
+              >
+                <CatalogImage alt={service.name} className="size-14 shrink-0 sm:size-16" imagePath={service.image_path} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-[15px] font-semibold text-slate-950">{service.name}</h3>
+                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                    <span className="text-sm font-semibold tabular-nums text-slate-950">
+                      {formatCurrency(service.pricing_type === 'fixed' ? service.fixed_price : service.hourly_rate)}
+                    </span>
+                    <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-[11px] font-medium text-cyan-800">{pricingLabel[service.pricing_type]}</span>
+                    <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', statusClass[service.status])}>{statusLabel[service.status]}</span>
+                    {service.pricing_type === 'hourly' ? (
+                      <span className="tabular-nums">
+                        <span>Мин.</span> {service.minimum_minutes ?? '-'} · <span>Шаг</span> {service.billing_step_minutes ?? '-'} <span>мин</span>
+                      </span>
+                    ) : null}
                   </div>
+                  {note ? <p className="mt-1 hidden truncate text-xs text-slate-500 sm:block">{note}</p> : null}
                 </div>
-                <p className="mt-1 hidden text-sm text-slate-600 sm:block">{service.characteristics || service.description || 'Описание не заполнено.'}</p>
-                <dl className="mt-2 grid grid-cols-2 gap-1 text-xs sm:mt-3 sm:grid-cols-4 sm:gap-2 sm:text-sm">
-                  <div><dt className="text-xs uppercase text-slate-500">Цена</dt><dd>{service.pricing_type === 'fixed' ? service.fixed_price : service.hourly_rate}</dd></div>
-                  <div><dt className="text-xs uppercase text-slate-500">Мин.</dt><dd>{service.minimum_minutes ?? '-'}</dd></div>
-                  <div className="hidden sm:block"><dt className="text-xs uppercase text-slate-500">Шаг</dt><dd>{service.billing_step_minutes ?? '-'}</dd></div>
-                  <div className="hidden sm:block"><dt className="text-xs uppercase text-slate-500">Порядок</dt><dd>{service.sort_order}</dd></div>
-                </dl>
-              </div>
-              <div className="flex flex-wrap gap-2 lg:justify-end">
-                <Button className="min-h-9 w-full px-2 text-xs sm:min-h-10 sm:w-auto sm:px-4 sm:text-sm" onClick={() => openEdit(service)} type="button" variant="secondary"><Edit3 className="size-4" />Редактировать</Button>
-                <Button className="hidden sm:inline-flex" onClick={() => serviceMutations.setStatus.mutate({ id: service.id, status: service.status === 'archived' ? 'active' : 'archived' })} type="button" variant={service.status === 'archived' ? 'secondary' : 'danger'}>{service.status === 'archived' ? <RotateCcw className="size-4" /> : <Archive className="size-4" />}{service.status === 'archived' ? 'Восстановить' : 'Архивировать'}</Button>
-              </div>
-            </article>
-          ))}
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    aria-label="Редактировать"
+                    className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                    onClick={() => openEdit(service)}
+                    title="Редактировать"
+                    type="button"
+                  >
+                    <Edit3 aria-hidden="true" className="size-4" />
+                  </button>
+                  <button
+                    aria-label={isArchived ? 'Восстановить' : 'Архивировать'}
+                    className={cn(
+                      'inline-flex size-9 items-center justify-center rounded-md transition-colors disabled:opacity-50',
+                      isArchived ? 'text-slate-600 hover:bg-slate-100' : 'text-red-700 hover:bg-red-50',
+                    )}
+                    disabled={serviceMutations.setStatus.isPending}
+                    onClick={() => serviceMutations.setStatus.mutate({ id: service.id, status: isArchived ? 'active' : 'archived' })}
+                    title={isArchived ? 'Восстановить' : 'Архивировать'}
+                    type="button"
+                  >
+                    {isArchived ? <RotateCcw aria-hidden="true" className="size-4" /> : <Archive aria-hidden="true" className="size-4" />}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
         </div>
       ) : null}
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { PageSkeleton } from '../../components/ui/Skeleton'
 import { AdminLayout } from '../layouts/AdminLayout'
 import { EmployeeLayout } from '../layouts/EmployeeLayout'
@@ -42,11 +42,6 @@ const AdminEmployeesPage = lazy(() =>
 const AdminSettingsPage = lazy(() =>
   import('../../features/organization/pages/AdminSettingsPage').then((module) => ({
     default: module.AdminSettingsPage,
-  })),
-)
-const AdminCatalogPage = lazy(() =>
-  import('../../features/organization/pages/AdminCatalogPage').then((module) => ({
-    default: module.AdminCatalogPage,
   })),
 )
 const AdminCategoriesPage = lazy(() =>
@@ -271,7 +266,8 @@ const organizationRoutes = (rootPath: string) => (
           <Route element={lazyPage(<AdminDashboardPage />)} path="dashboard" />
           <Route element={lazyPage(<AdminLiveMonitorPage />)} path="live" />
           <Route element={lazyPage(<AdminEmployeesPage />)} path="employees" />
-          <Route element={lazyPage(<AdminCatalogPage />)} path="catalog" />
+          {/* The old catalog hub page was removed; its sections are in the menu. */}
+          <Route element={<Navigate replace to="../categories" />} path="catalog" />
           <Route element={lazyPage(<AdminCategoriesPage />)} path="categories" />
           <Route element={lazyPage(<AdminPlacesPage />)} path="places" />
           <Route element={lazyPage(<AdminProductsPage />)} path="products" />

@@ -30,7 +30,7 @@ export const helpSections: Record<HelpAudience, HelpSection[]> = {
   admin: [
     { id: 'start', icon: Rocket, steps: 6 },
     { id: 'places', icon: MapPin, path: '/admin/places', steps: 4 },
-    { id: 'catalog', icon: Box, path: '/admin/catalog', steps: 5 },
+    { id: 'catalog', icon: Box, path: '/admin/products', steps: 5 },
     { id: 'inventory', icon: Warehouse, path: '/admin/inventory', steps: 4 },
     { id: 'employees', icon: Users, path: '/admin/employees', steps: 4 },
     { id: 'shifts', icon: Clock3, path: '/admin/shifts', steps: 5 },

@@ -1,4 +1,5 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../../lib/supabase/client'
 import type { AuditLogRow, FinanceAuditLogRow, ProfileRow } from '../../../lib/supabase/database.types'
@@ -193,7 +194,7 @@ function asRecord(value: unknown): RawMetadata {
 
 function formatMoney(value: unknown) {
   if (typeof value !== 'number') return null
-  return new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)
+  return `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} ${getCurrencySymbol()}`
 }
 
 function getProfileName(profile: Pick<ProfileRow, 'email' | 'full_name'> | undefined, actorUserId: string | null) {

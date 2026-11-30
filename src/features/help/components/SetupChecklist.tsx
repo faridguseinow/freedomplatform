@@ -55,7 +55,7 @@ export function SetupChecklist() {
 
   const items: ChecklistItem[] = [
     { id: 'places', done: readiness.data.has_places, path: '/admin/places' },
-    { id: 'catalog', done: readiness.data.has_products || readiness.data.has_services, path: '/admin/catalog' },
+    { id: 'catalog', done: readiness.data.has_products || readiness.data.has_services, path: '/admin/products' },
     { id: 'employees', done: readiness.data.has_employee, path: '/admin/employees' },
     { id: 'shifts', done: readiness.data.has_shift_templates, path: '/admin/shift-templates' },
     { id: 'financePin', done: Boolean(financePin.data?.has_pin), path: '/admin/settings' },

@@ -1,6 +1,7 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
-import { Eye, ReceiptText, Search } from 'lucide-react'
+import { ChevronRight, Eye, ReceiptText, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth'
@@ -13,11 +14,16 @@ import { formatOrderDisplayNumber } from '../../orders/orderDisplay'
 import type { AdminOrderRow } from '../../orders/ordersApi'
 import { useAdminOrders } from '../../orders/ordersApi'
 import { SkeletonList } from '../../../components/ui/Skeleton'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 
 type StatusFilter = OrderStatus | 'all'
 
+const statusFilters = ['all', 'open', 'waiting_payment', 'paid', 'unpaid', 'payment_refused', 'moved', 'cancelled'] as const
+const isStatusFilter = (value: string | undefined): value is StatusFilter =>
+  (statusFilters as readonly string[]).includes(value ?? '')
+
 const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0) + ' ' + getCurrencySymbol()
 
 const formatDateTime = (value: string | null | undefined) => {
   if (!value) return '-'
@@ -27,6 +33,16 @@ const formatDateTime = (value: string | null | undefined) => {
     minute: '2-digit',
     month: '2-digit',
   }).format(new Date(value))
+}
+
+const statusAccent: Record<OrderStatus, string> = {
+  open: 'bg-cyan-500',
+  waiting_payment: 'bg-amber-500',
+  paid: 'bg-emerald-500',
+  unpaid: 'bg-red-500',
+  payment_refused: 'bg-red-500',
+  moved: 'bg-blue-500',
+  cancelled: 'bg-slate-300',
 }
 
 const statusClass: Record<OrderStatus, string> = {
@@ -85,37 +101,33 @@ export function AdminOrdersPage() {
         </p>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[1fr_auto]">
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>{t("ui.poisk_6433b52")}</span>
-          <span className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={t("ui.nomer_mesto_klient_022dfc8")}
-              type="search"
-              value={search}
-            />
-          </span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">{t("ui.poisk_6433b52")}</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("ui.nomer_mesto_klient_022dfc8")}
+            type="search"
+            value={search}
+          />
         </label>
-        <div className="flex flex-wrap items-end gap-2">
-          {(['all', 'open', 'waiting_payment', 'paid', 'unpaid', 'payment_refused', 'moved', 'cancelled'] as const).map((item) => (
-            <button
-              className={cn(
-                'min-h-10 rounded-md border px-3 text-sm font-medium',
-                status === item
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-white text-slate-600',
-              )}
-              key={item}
-              onClick={() => setStatus(item)}
-              type="button"
-            >
-              {item === 'all' ? t("ui.vse_fd08da7") : t(orderStatusLabel[item] ?? item)}
-            </button>
-          ))}
-        </div>
+        <FilterMenu
+          groups={[{
+            key: 'status',
+            label: t("ui.status_f7f293b"),
+            defaultValue: 'all',
+            value: status,
+            options: statusFilters.map((item) => ({
+              value: item,
+              label: item === 'all' ? t("ui.vse_fd08da7") : t(orderStatusLabel[item] ?? item),
+            })),
+          }]}
+          onApply={(values) => {
+            if (isStatusFilter(values.status)) setStatus(values.status)
+          }}
+        />
       </div>
 
       {ordersQuery.isLoading ? (
@@ -123,96 +135,110 @@ export function AdminOrdersPage() {
       ) : null}
 
       <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm xl:block">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.zakaz_c7b64dd")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.status_f7f293b")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.mesto_klient_3ada2ee")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.sostav_c374072")}</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500">{t("ui.itogo_d27a475")}</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500">{t("ui.oplacheno_13d79e6")}</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500">{t("ui.dolg_949c1d8")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.otkryt_v_c50a347")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.zakryt_v_63ac42a")}</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500">{t("ui.detali_85a76a7")}</th>
+        <table className="w-full table-fixed divide-y divide-slate-200 text-sm">
+          <thead className="whitespace-nowrap bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="w-28 px-3 py-2.5 text-left">{t("ui.zakaz_c7b64dd")}</th>
+              <th className="w-[18%] px-3 py-2.5 text-left">{t("ui.mesto_klient_3ada2ee")}</th>
+              <th className="px-3 py-2.5 text-left">{t("ui.sostav_c374072")}</th>
+              <th className="w-24 px-3 py-2.5 text-right">{t("ui.itogo_d27a475")}</th>
+              <th className="w-24 px-3 py-2.5 text-right">{t("ui.oplacheno_13d79e6")}</th>
+              <th className="w-24 px-3 py-2.5 text-right">{t("ui.dolg_949c1d8")}</th>
+              <th className="w-32 px-3 py-2.5 text-left">{t("ui.otkryt_v_c50a347")}</th>
+              <th className="w-12 px-3 py-2.5"><span className="sr-only">{t("ui.detali_85a76a7")}</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {visibleOrders.map((order) => (
+              <tr className="align-top transition-colors hover:bg-slate-50" key={order.id}>
+                <td className="px-3 py-2.5">
+                  <div className="truncate font-semibold tabular-nums text-slate-950">{formatOrderDisplayNumber(order.order_number, order.customer_label)}</div>
+                  <div className="mt-1">{statusBadge(order.status)}</div>
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="truncate font-medium text-slate-900" title={orderPlace(order)}>{orderPlace(order)}</div>
+                  {order.status === 'moved' ? (
+                    <div className="mt-1 truncate text-xs font-medium text-blue-700">
+                      {t('orders.movedTo', {
+                        number: order.moved_to_order_number_snapshot ?? '—',
+                        place: order.moved_to_place_name_snapshot ?? t('adminOrderDetail.noPlace'),
+                      })}
+                    </div>
+                  ) : null}
+                  {orderNote(order) ? <div className="mt-1 truncate text-xs text-slate-500" title={orderNote(order) ?? undefined}>{orderNote(order)}</div> : null}
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="truncate text-slate-700" title={itemsPreview(order)}>{itemsPreview(order)}</div>
+                  <div className="mt-1 text-xs text-slate-500">{t("ui.pozitsiy_58206ed")}: {order.items_count}</div>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-slate-950">{formatMoney(order.total_amount)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-success-800">{formatMoney(order.paid_amount)}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums', Number(order.unpaid_amount ?? 0) > 0 ? 'text-red-700' : 'text-slate-400')}>{formatMoney(order.unpaid_amount)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-slate-600">
+                  <div>{formatDateTime(order.opened_at)}</div>
+                  {order.closed_at ? <div className="mt-1 text-slate-400">→ {formatDateTime(order.closed_at)}</div> : null}
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  <Link
+                    aria-label={t("ui.otkryt_1259571")}
+                    className="inline-flex size-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                    title={t("ui.otkryt_1259571")}
+                    to={buildAdminPath(`/admin/orders/${order.id}`)}
+                  >
+                    <Eye className="size-4" />
+                  </Link>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibleOrders.map((order) => (
-                <tr className="align-top hover:bg-slate-50/80" key={order.id}>
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-950">
-                    {formatOrderDisplayNumber(order.order_number, order.customer_label)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3">{statusBadge(order.status)}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{orderPlace(order)}</div>
-                    {order.status === 'moved' ? (
-                      <div className="mt-1 max-w-56 text-xs font-medium text-blue-700">
-                        {t('orders.movedTo', {
-                          number: order.moved_to_order_number_snapshot ?? '—',
-                          place: order.moved_to_place_name_snapshot ?? t('adminOrderDetail.noPlace'),
-                        })}
-                      </div>
-                    ) : null}
-                    {orderNote(order) ? <div className="mt-1 max-w-44 text-xs text-slate-500">{orderNote(order)}</div> : null}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="max-w-56 text-slate-700">{itemsPreview(order)}</div>
-                    <div className="mt-1 text-xs text-slate-500">{t("ui.pozitsiy_58206ed")}: {order.items_count}</div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-950">{formatMoney(order.total_amount)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-success-800">{formatMoney(order.paid_amount)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-950">{formatMoney(order.unpaid_amount)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatDateTime(order.opened_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">{formatDateTime(order.closed_at)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Link
-                      className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                      to={buildAdminPath(`/admin/orders/${order.id}`)}
-                    >
-                      <Eye className="size-4" /> {t("ui.otkryt_1259571")}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="grid gap-2 xl:hidden">
         {visibleOrders.map((order) => (
-          <article
-            className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm"
+          <Link
+            className="relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 overflow-hidden rounded-lg border border-slate-200 bg-white py-2.5 pl-4 pr-2 shadow-sm transition-colors hover:border-emerald-200 active:bg-slate-50"
             key={order.id}
+            to={buildAdminPath(`/admin/orders/${order.id}`)}
           >
+            <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', statusAccent[order.status])} />
             <div className="min-w-0">
-              <h3 className="truncate font-semibold text-slate-950">
-                {formatOrderDisplayNumber(order.order_number, order.customer_label)} · {orderPlace(order)}
+              <h3 className="flex min-w-0 items-baseline gap-1.5 text-[15px] font-semibold text-slate-950">
+                <span className="shrink-0 tabular-nums">{formatOrderDisplayNumber(order.order_number, order.customer_label)}</span>
+                <span className="truncate font-medium text-slate-700">{orderPlace(order)}</span>
               </h3>
-              <p className="mt-1 truncate text-xs text-slate-500">
-                {formatDateTime(order.opened_at)} · {t(orderStatusLabel[order.status] ?? order.status)}
+              <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold', statusClass[order.status])}>
+                  {t(orderStatusLabel[order.status] ?? order.status)}
+                </span>
+                <span className="shrink-0 tabular-nums">{formatDateTime(order.opened_at)}</span>
+                {order.status === 'moved' ? (
+                  <span className="truncate font-medium text-blue-700">
+                    → {t('orders.movedTo', {
+                      number: order.moved_to_order_number_snapshot ?? '—',
+                      place: order.moved_to_place_name_snapshot ?? t('adminOrderDetail.noPlace'),
+                    })}
+                  </span>
+                ) : order.items_count ? (
+                  <span className="truncate">· {itemsPreview(order)}</span>
+                ) : null}
               </p>
-              {order.status === 'moved' ? (
-                <p className="mt-1 truncate text-xs font-medium text-blue-700">
-                  {t('orders.movedTo', {
-                    number: order.moved_to_order_number_snapshot ?? '—',
-                    place: order.moved_to_place_name_snapshot ?? t('adminOrderDetail.noPlace'),
-                  })}
+            </div>
+            <div className="text-right">
+              <p className={cn(
+                'whitespace-nowrap text-[15px] font-semibold tabular-nums',
+                order.status === 'cancelled' ? 'text-slate-400 line-through' : 'text-slate-950',
+              )}>
+                {formatMoney(order.total_amount)}
+              </p>
+              {Number(order.unpaid_amount ?? 0) > 0 && order.status !== 'cancelled' ? (
+                <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums text-red-700">
+                  {t("ui.dolg_949c1d8")} {formatMoney(order.unpaid_amount)}
                 </p>
               ) : null}
             </div>
-            <p className="whitespace-nowrap text-sm font-semibold text-slate-950">{formatMoney(order.total_amount)}</p>
-            <Link
-              aria-label={t("ui.otkryt_1259571")}
-              className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              to={buildAdminPath(`/admin/orders/${order.id}`)}
-            >
-              <Eye className="size-4" />
-            </Link>
-          </article>
+            <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
+          </Link>
         ))}
       </div>
 

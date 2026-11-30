@@ -1,8 +1,12 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Archive, ArrowDownUp, History, Loader2, Minus, Plus, Save, Search, ShoppingBasket, Trash2, X } from 'lucide-react'
+import { Archive, History, Loader2, Minus, Plus, Save, Search, ShoppingBasket, Trash2, X } from 'lucide-react'
+import { cn } from '../../../lib/utils/cn'
+import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -15,7 +19,6 @@ import { useAuth } from '../../../hooks/useAuth'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { formatUnitName } from '../../../lib/i18n/formatUnitName'
 import type { StockMovementType } from '../../../lib/supabase/database.types'
-import { cn } from '../../../lib/utils/cn'
 import { useProductMutations, useProducts } from '../catalog/catalogApi'
 import {
   stockDocumentTypeLabel,
@@ -116,7 +119,7 @@ const calculatePurchaseUnitCost = (lineTotal: number, quantity: number) =>
     : 0
 
 export function AdminInventoryPage() {
-  const { organizationId, user } = useAuth()
+  const { currentOrganization, organizationId, user } = useAuth()
   const { language, t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const defaultUnitName = t('inventory.unitItem')
@@ -137,6 +140,7 @@ export function AdminInventoryPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const restoredPurchaseDraftKey = useRef<string | null>(null)
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
 
   const setLowStockFilter = (enabled: boolean) => {
     const nextSearchParams = new URLSearchParams(searchParams)
@@ -280,14 +284,36 @@ export function AdminInventoryPage() {
     setDocumentMode(mode)
   }
 
-  const discardAndCloseDocument = () => {
-    if (documentMode === 'purchase') {
-      if (!window.confirm(t('Отменить закупку и удалить весь заполненный список?'))) return
-      if (purchaseDraftKey) window.localStorage.removeItem(purchaseDraftKey)
-    }
+  const closeDocument = () => {
+    if (documentMode === 'purchase' && purchaseDraftKey) window.localStorage.removeItem(purchaseDraftKey)
     reset(emptyPurchase)
     setFormError(null)
+    setIsDiscardConfirmOpen(false)
     setDocumentMode(null)
+  }
+
+  // Nothing entered yet: close at once. Otherwise ask inside the window (browser dialogs
+  // can be blocked in the app window, which left the form impossible to close).
+  const isPurchaseEmpty = !watchedDocument.supplier_name?.trim()
+    && (watchedDocument.items ?? []).every((item) =>
+      !item?.product_id && !item?.new_product_name?.trim() && !Number(item?.line_total))
+  const discardAndCloseDocument = () => {
+    if (documentMode === 'purchase' && !isPurchaseEmpty) {
+      setIsDiscardConfirmOpen(true)
+      return
+    }
+    closeDocument()
+  }
+
+  const changePurchaseItemMode = (index: number, mode: 'existing' | 'new') => {
+    if (watchedItems[index]?.product_mode === mode) return
+    clearErrors(`items.${index}`)
+    setValue(`items.${index}.product_mode`, mode)
+    setValue(`items.${index}.product_id`, '')
+    setValue(`items.${index}.new_product_name`, '')
+    setValue(`items.${index}.unit_cost`, 0)
+    setValue(`items.${index}.line_total`, 0)
+    setValue(`items.${index}.sale_price`, 0)
   }
 
   const quickAdjustStock = async (product: (typeof stockProducts)[number], direction: 'in' | 'out') => {
@@ -483,13 +509,16 @@ export function AdminInventoryPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Склад<HelpLink section="inventory" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Склад<HelpLink section="inventory" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Остатки товаров, складские документы и история движений.
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Link className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-slate-50" to="/admin/inventory/documents?type=purchase">
+          <Link className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm transition hover:bg-slate-50" to={getTenantRoutePath('/admin/inventory/documents?type=purchase', currentOrganization?.slug)}>
             <History className="size-4" />
             {t('История закупок')}
           </Link>
@@ -511,43 +540,50 @@ export function AdminInventoryPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:grid-cols-[minmax(280px,1fr)_220px_auto] lg:items-end">
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-          <span>{t('Поиск товаров')}</span>
-          <span className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 pl-10 text-sm outline-none transition focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={t('Название товара')}
-              type="search"
-              value={search}
-            />
-          </span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('Название товара')}
+            type="search"
+            value={search}
+          />
         </label>
-        <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-          <span className="inline-flex items-center gap-2"><ArrowDownUp className="size-4" />{t('Сортировка')}</span>
-          <select
-            className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm outline-none transition focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
-            onChange={(event) => setSortBy(event.target.value as InventorySort)}
-            value={sortBy}
-          >
-            <option value="recent">{t('Последние пополнения')}</option>
-            <option value="name">{t('По названию')}</option>
-            <option value="stock_asc">{t('Сначала меньший остаток')}</option>
-            <option value="stock_desc">{t('Сначала больший остаток')}</option>
-          </select>
-        </label>
-        <div className="flex flex-wrap gap-2 lg:pb-0.5">
-          <label className={cn('inline-flex min-h-10 cursor-pointer items-center rounded-full border px-3 text-sm font-medium transition', lowOnly ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>
-            <input className="sr-only" checked={lowOnly} onChange={(event) => setLowStockFilter(event.target.checked)} type="checkbox" />
-            {t('Низкий остаток')}
-          </label>
-          <label className={cn('inline-flex min-h-10 cursor-pointer items-center rounded-full border px-3 text-sm font-medium transition', outOnly ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>
-            <input className="sr-only" checked={outOnly} onChange={(event) => setOutOnly(event.target.checked)} type="checkbox" />
-            {t('Нет в наличии')}
-          </label>
-        </div>
+        <FilterMenu
+          groups={[
+            {
+              key: 'stock',
+              label: t('Остаток'),
+              defaultValue: 'all',
+              value: outOnly ? 'out' : lowOnly ? 'low' : 'all',
+              options: [
+                { value: 'all', label: t('Все') },
+                { value: 'low', label: t('Низкий остаток') },
+                { value: 'out', label: t('Нет в наличии') },
+              ],
+            },
+            {
+              key: 'sort',
+              label: t('Сортировка'),
+              defaultValue: 'recent',
+              value: sortBy,
+              options: [
+                { value: 'recent', label: t('Последние пополнения') },
+                { value: 'name', label: t('По названию') },
+                { value: 'stock_asc', label: t('Сначала меньший остаток') },
+                { value: 'stock_desc', label: t('Сначала больший остаток') },
+              ],
+            },
+          ]}
+          onApply={(values) => {
+            setLowStockFilter(values.stock === 'low')
+            setOutOnly(values.stock === 'out')
+            setSortBy((values.sort ?? 'recent') as InventorySort)
+          }}
+        />
       </div>
 
       {balancesQuery.isLoading ? (
@@ -559,7 +595,7 @@ export function AdminInventoryPage() {
       ) : null}
 
       {visibleProducts.length ? (
-        <div className="grid gap-3">
+        <div className="grid gap-2">
           {visibleProducts.map((product) => {
             const low = product.stock_quantity <= product.minimum_stock_quantity
             const out = product.stock_quantity <= 0
@@ -570,76 +606,93 @@ export function AdminInventoryPage() {
 
             return (
               <article
-                className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
+                className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 shadow-sm md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4"
                 key={product.id}
               >
-                <div className="grid min-w-0 gap-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h3 className="truncate text-base font-semibold text-slate-950">{product.name}</h3>
-                    <span className={out ? 'rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-700' : low ? 'rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800' : 'rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800'}>
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn('size-2 shrink-0 rounded-full', out ? 'bg-red-500' : low ? 'bg-amber-500' : 'bg-emerald-500')}
+                    />
+                    <h3 className="truncate text-[15px] font-semibold text-slate-950">{product.name}</h3>
+                    <span className={cn('hidden shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium sm:inline', out ? 'bg-red-50 text-red-700' : low ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800')}>
                       {out ? 'Нет в наличии' : low ? 'Низкий остаток' : 'В наличии'}
                     </span>
+                  </div>
+                  <p className={cn('row-span-2 whitespace-nowrap text-right text-lg font-semibold tabular-nums', out ? 'text-red-700' : low ? 'text-amber-700' : 'text-slate-950')}>
+                    {formatNumber(product.stock_quantity)} <span className="text-xs font-medium text-slate-500">{formatUnitName(product.unit_name, language)}</span>
+                  </p>
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-xs text-slate-500">
+                    <span className="whitespace-nowrap">{t('Себестоимость')} <span className="font-semibold tabular-nums text-slate-800">{formatNumber(getCurrentPurchaseCost(product))} {getCurrencySymbol()}</span></span>
+                    <span aria-hidden="true" className="hidden sm:inline">·</span>
+                    <span className="whitespace-nowrap">{t('Цена продажи')} <span className="font-semibold tabular-nums text-slate-800">{formatNumber(product.sale_price)} {getCurrencySymbol()}</span></span>
                     {recentAddition ? (
-                      <span className="text-xs text-slate-500">
-                        {t('Последнее изменение')}: {recentDeltaSign}{formatNumber(recentDelta)} · {new Date(recentAddition.created_at).toLocaleString(getCurrentLocale(), { dateStyle: 'short', timeStyle: 'short' })}
+                      <span className="hidden whitespace-nowrap lg:inline">
+                        · {recentDeltaSign}{formatNumber(recentDelta)} · {new Date(recentAddition.created_at).toLocaleString(getCurrentLocale(), { dateStyle: 'short', timeStyle: 'short' })}
                       </span>
                     ) : null}
-                  </div>
-                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                    <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t('Осталось')}</dt><dd className="mt-1 text-lg font-semibold text-slate-950">{formatNumber(product.stock_quantity)} {formatUnitName(product.unit_name, language)}</dd></div>
-                    <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t('inventory.averagePurchaseCost')}</dt><dd className="mt-1 font-semibold text-slate-900">{formatNumber(getCurrentPurchaseCost(product))} {getCurrentCurrencyCode()}</dd></div>
-                    <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t('Цена продажи')}</dt><dd className="mt-1 font-semibold text-slate-900">{formatNumber(product.sale_price)} {getCurrentCurrencyCode()}</dd></div>
-                  </dl>
+                  </p>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_auto] xl:min-w-[390px]">
+                <div className="flex items-center justify-between gap-2 md:justify-end">
                   <form
-                    className="grid grid-cols-[minmax(90px,1fr)_auto_auto] gap-2"
+                    className="flex items-center gap-1"
                     onSubmit={(event) => {
                       event.preventDefault()
                       void quickAdjustStock(product, 'in')
                     }}
                   >
-                    <label className="grid gap-1 text-xs font-medium text-slate-600">
-                      <span>{t('Изменить количество')}</span>
-                      <input
-                        className="min-h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
-                        inputMode="decimal"
-                        min={1}
-                        onChange={(event) => setQuickAdjustQuantities((current) => ({ ...current, [product.id]: event.target.value }))}
-                        placeholder="0"
-                        step="1"
-                        type="number"
-                        value={quickAdjustQuantities[product.id] ?? ''}
-                      />
-                    </label>
-                    <Button aria-label={t('Добавить')} className="self-end px-3" disabled={Boolean(quickAdjustPendingId)} type="submit">
-                      {isQuickAdjusting ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                    </Button>
-                    <Button
+                    <button
                       aria-label={t('Убавить')}
-                      className="self-end px-3"
+                      className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
                       disabled={Boolean(quickAdjustPendingId)}
                       onClick={() => void quickAdjustStock(product, 'out')}
+                      title={t('Убавить')}
                       type="button"
-                      variant="secondary"
                     >
-                      <Minus className="size-4" />
-                    </Button>
+                      <Minus aria-hidden="true" className="size-4" />
+                    </button>
+                    <input
+                      aria-label={t('Изменить количество')}
+                      className="h-9 w-16 rounded-md border border-slate-200 bg-slate-50 px-2 text-center text-sm tabular-nums outline-none focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
+                      inputMode="decimal"
+                      min={1}
+                      onChange={(event) => setQuickAdjustQuantities((current) => ({ ...current, [product.id]: event.target.value }))}
+                      placeholder="0"
+                      step="1"
+                      title={t('Изменить количество')}
+                      type="number"
+                      value={quickAdjustQuantities[product.id] ?? ''}
+                    />
+                    <button
+                      aria-label={t('Добавить')}
+                      className="inline-flex size-9 items-center justify-center rounded-md bg-emerald-700 text-white transition-colors hover:bg-emerald-800 disabled:opacity-50"
+                      disabled={Boolean(quickAdjustPendingId)}
+                      title={t('Добавить')}
+                      type="submit"
+                    >
+                      {isQuickAdjusting ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Plus aria-hidden="true" className="size-4" />}
+                    </button>
                   </form>
-                  <div className="flex items-end justify-end gap-2">
-                    <Link className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50" to={`/admin/inventory/products/${product.id}`}>
-                      {t('История')}
+                  <div className="flex items-center gap-1">
+                    <Link
+                      aria-label={t('История')}
+                      className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                      title={t('История')}
+                      to={getTenantRoutePath(`/admin/inventory/products/${product.id}`, currentOrganization?.slug)}
+                    >
+                      <History aria-hidden="true" className="size-4" />
                     </Link>
-                    <Button
+                    <button
                       aria-label={t('Удалить')}
-                      className="px-3"
+                      className="inline-flex size-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
                       disabled={productMutations.deleteUnused.isPending}
                       onClick={() => deleteProduct(product)}
+                      title={t('Удалить')}
                       type="button"
-                      variant="danger"
                     >
-                      <Trash2 className="size-4" />
-                    </Button>
+                      <Trash2 aria-hidden="true" className="size-4" />
+                    </button>
                   </div>
                 </div>
               </article>
@@ -651,7 +704,7 @@ export function AdminInventoryPage() {
       <section className="grid gap-3">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-lg font-semibold text-slate-950">Последние документы</h3>
-          <Link className="text-sm font-medium text-emerald-800 hover:text-emerald-900" to="/admin/inventory/documents">
+          <Link className="text-sm font-medium text-emerald-800 hover:text-emerald-900" to={getTenantRoutePath('/admin/inventory/documents', currentOrganization?.slug)}>
             Все документы
           </Link>
         </div>
@@ -661,34 +714,35 @@ export function AdminInventoryPage() {
               <p className="font-medium text-slate-950">#{document.document_number} · {stockDocumentTypeLabel[document.type]}</p>
               <p className="text-slate-500">{document.status} · {new Date(document.document_date).toLocaleDateString(getCurrentLocale())}</p>
             </div>
-            <p className="font-medium text-slate-900">{formatNumber(document.total_amount)} {getCurrentCurrencyCode()}</p>
+            <p className="font-medium text-slate-900">{formatNumber(document.total_amount)} {getCurrencySymbol()}</p>
           </article>
         ))}
       </section>
 
       {documentMode ? (
-        <Modal onClose={() => {
-          if (documentMode !== 'purchase') setDocumentMode(null)
-        }}>
-          <form className="grid max-h-[calc(100svh-3rem)] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-xl" noValidate onSubmit={onSubmit}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-semibold text-slate-950">
+        <Modal onClose={discardAndCloseDocument}>
+          <form className="flex max-h-[calc(100svh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl md:max-h-[calc(100svh-3rem)]" noValidate onSubmit={onSubmit}>
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-950">
+                  {documentMode === 'purchase' ? <ShoppingBasket aria-hidden="true" className="size-5 text-emerald-700" /> : null}
                   {documentMode === 'purchase' ? t('Базарлык — закупка товаров') : 'Складской документ'}
                 </h3>
                 {documentMode === 'purchase' ? (
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="mt-0.5 text-xs leading-5 text-slate-500 sm:text-sm">
                     {t('Все позиции добавятся на склад, а итоговая сумма один раз попадёт в расходы.')}
                   </p>
                 ) : null}
               </div>
-              <button aria-label="Закрыть" className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100" onClick={discardAndCloseDocument} type="button"><X className="size-4" /></button>
+              <button aria-label="Закрыть" className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100" onClick={discardAndCloseDocument} type="button"><X className="size-4" /></button>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+            <div className={cn('grid gap-3', documentMode !== 'purchase' && 'sm:grid-cols-2')}>
               {documentMode === 'purchase' ? (
                 <>
                   <input type="hidden" value="purchase" {...register('type')} />
-                  <Input className="sm:col-span-2" id="supplier_name" label={t('Магазин')} {...register('supplier_name')} />
+                  <Input id="supplier_name" label={t('Магазин')} placeholder="Bazar Store, Araz…" {...register('supplier_name')} />
                   <input type="hidden" {...register('reference')} />
                   <input type="hidden" {...register('comment')} />
                 </>
@@ -705,68 +759,140 @@ export function AdminInventoryPage() {
                 <input className="hidden" type="checkbox" {...register('post_now')} />
               ) : null}
             </div>
-            <div className="grid gap-3">
-              {fields.map((field, index) => (
-                <div className="grid grid-cols-1 items-end gap-2 rounded-md border border-slate-200 p-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(280px,1fr)_90px_120px_110px_110px_40px]" key={field.id}>
-                  <div className="grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-[140px_minmax(0,1fr)] lg:col-span-1">
-                    <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                      <span>{t('Способ')}</span>
-                      <select className="min-h-11 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm" {...register(`items.${index}.product_mode`, { onChange: () => {
-                        clearErrors(`items.${index}`)
-                        setValue(`items.${index}.product_id`, '')
-                        setValue(`items.${index}.new_product_name`, '')
-                        setValue(`items.${index}.unit_cost`, 0)
-                        setValue(`items.${index}.line_total`, 0)
-                        setValue(`items.${index}.sale_price`, 0)
-                      } })}>
-                        <option value="existing">{t('Выбрать из списка')}</option>
-                        <option value="new">{t('Новый товар')}</option>
-                      </select>
-                    </label>
-                    {watchedItems[index]?.product_mode === 'new' ? (
-                      <Input id={`new_product_${field.id}`} label={t('Название нового товара')} title={t('Новый товар сохранится в каталоге выключенным. Продажную цену можно указать позже.')} {...register(`items.${index}.new_product_name`)} />
-                    ) : (
-                      <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                        <span>{t('Выберите товар')}</span>
-                        <select className="min-h-11 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm" {...register(`items.${index}.product_id`, { onChange: (event) => {
-                          const product = products.find((item) => item.id === event.target.value)
-                          const unitCost = product ? getCurrentPurchaseCost(product) : 0
-                          const quantity = watchedItems[index]?.quantity ?? 1
-                          setValue(`items.${index}.unit_cost`, unitCost, { shouldValidate: true })
-                          setValue(`items.${index}.line_total`, Number((quantity * unitCost).toFixed(2)), { shouldValidate: true })
-                          setValue(`items.${index}.sale_price`, product?.sale_price ?? 0, { shouldValidate: true })
-                        } })}><option value="">Выберите</option>{products.filter((item) => item.track_stock).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select>
-                      </label>
-                    )}
-                    {errors.items?.[index]?.product_id?.message || errors.items?.[index]?.new_product_name?.message ? (
-                      <p className="text-xs text-red-700 sm:col-span-2">{t(errors.items[index]?.product_id?.message ?? errors.items[index]?.new_product_name?.message ?? '')}</p>
-                    ) : null}
-                  </div>
-                  <Input id={`qty_${field.id}`} label="Кол-во" min={0.001} step="0.001" type="number" {...register(`items.${index}.quantity`, { valueAsNumber: true, onChange: (event) => {
-                    if (documentMode !== 'purchase') return
-                    const quantity = Number(event.target.value)
-                    const lineTotal = watchedItems[index]?.line_total ?? 0
-                    setValue(`items.${index}.unit_cost`, calculatePurchaseUnitCost(lineTotal, quantity), { shouldValidate: true })
-                  } })} />
-                  <Input id={`cost_${field.id}`} label={t('inventory.purchaseUnitCost')} min={0} readOnly={documentMode === 'purchase'} step="0.0001" type="number" {...register(`items.${index}.unit_cost`, { valueAsNumber: true })} />
-                  <Input className="border-emerald-500 bg-emerald-50/60 font-semibold text-emerald-950 focus:border-emerald-700 focus:bg-white" error={errors.items?.[index]?.sale_price?.message} id={`sale_price_${field.id}`} label={t('Цена')} min={0} step="0.01" type="number" {...register(`items.${index}.sale_price`, { valueAsNumber: true })} />
-                  {documentMode === 'purchase' ? (
-                    <Input error={errors.items?.[index]?.line_total?.message ? t(errors.items[index]!.line_total!.message!) : undefined} id={`line_total_${field.id}`} label={t('inventory.purchaseLineTotal')} min={0.01} step="0.01" type="number" {...register(`items.${index}.line_total`, { valueAsNumber: true, onChange: (event) => {
-                      const lineTotal = Number(event.target.value)
-                      const quantity = watchedItems[index]?.quantity ?? 0
-                      setValue(`items.${index}.unit_cost`, calculatePurchaseUnitCost(lineTotal, quantity), { shouldValidate: true })
-                    } })} />
-                  ) : (
-                    <div className="grid content-end gap-1.5 text-sm font-medium text-slate-700">
-                      <span>{t('Итого по позиции')}</span>
-                      <div className="flex min-h-11 items-center rounded-md bg-slate-50 px-2 text-slate-900">
-                        {formatNumber((watchedItems[index]?.quantity ?? 0) * (watchedItems[index]?.unit_cost ?? 0))}
+
+            <div className="grid gap-2">
+              {fields.map((field, index) => {
+                const item = watchedItems[index]
+                const isNew = item?.product_mode === 'new'
+                const productError = errors.items?.[index]?.product_id?.message ?? errors.items?.[index]?.new_product_name?.message
+                const lineTotalError = errors.items?.[index]?.line_total?.message
+                return (
+                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3" key={field.id}>
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span className="mt-2.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700">{index + 1}</span>
+                      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+                        <div className="grid h-11 min-w-0 grid-cols-2 rounded-md border border-slate-200 bg-white p-0.5 sm:inline-flex" role="group">
+                          {(['existing', 'new'] as const).map((mode) => (
+                            <button
+                              aria-pressed={(item?.product_mode ?? 'existing') === mode}
+                              className={cn(
+                                'min-w-0 flex-1 truncate whitespace-nowrap rounded px-2 !text-sm font-medium transition-colors sm:px-3',
+                                (item?.product_mode ?? 'existing') === mode ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:bg-slate-100',
+                              )}
+                              key={mode}
+                              onClick={() => changePurchaseItemMode(index, mode)}
+                              type="button"
+                            >
+                              {mode === 'existing' ? t('inventory.modeExisting') : t('inventory.modeNew')}
+                            </button>
+                          ))}
+                        </div>
+                        <input type="hidden" {...register(`items.${index}.product_mode`)} />
+                        <div className="grid min-w-0 gap-1">
+                          {isNew ? (
+                            <input
+                              aria-label={t('Название нового товара')}
+                              className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15', productError ? 'border-red-400' : 'border-slate-200')}
+                              placeholder={t('Название нового товара')}
+                              title={t('Новый товар сохранится в каталоге выключенным. Продажную цену можно указать позже.')}
+                              {...register(`items.${index}.new_product_name`)}
+                            />
+                          ) : (
+                            <select
+                              aria-label={t('Выберите товар')}
+                              className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm text-slate-950', productError ? 'border-red-400' : 'border-slate-200')}
+                              {...register(`items.${index}.product_id`, { onChange: (event) => {
+                                const product = products.find((entry) => entry.id === event.target.value)
+                                const unitCost = product ? getCurrentPurchaseCost(product) : 0
+                                const quantity = watchedItems[index]?.quantity ?? 1
+                                setValue(`items.${index}.unit_cost`, unitCost, { shouldValidate: true })
+                                setValue(`items.${index}.line_total`, Number((quantity * unitCost).toFixed(2)), { shouldValidate: true })
+                                setValue(`items.${index}.sale_price`, product?.sale_price ?? 0, { shouldValidate: true })
+                              } })}
+                            >
+                              <option value="">{t('Выберите товар')}</option>
+                              {products.filter((entry) => entry.track_stock).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+                            </select>
+                          )}
+                          {productError ? <p className="text-xs text-red-700">{t(productError)}</p> : null}
+                        </div>
                       </div>
+                      <button aria-label={t('Убрать позицию')} className="mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-700" onClick={() => remove(index)} title={t('Убрать позицию')} type="button"><Trash2 className="size-4" /></button>
                     </div>
-                  )}
-                  <div className="flex items-end justify-end sm:justify-start"><button aria-label={t('Убрать позицию')} className="inline-flex size-11 items-center justify-center rounded-md text-red-600 hover:bg-red-50" onClick={() => remove(index)} type="button"><Trash2 className="size-4" /></button></div>
-                </div>
-              ))}
+
+                    <div className="grid grid-cols-2 gap-2 pl-8 sm:grid-cols-4">
+                      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
+                        <span>Кол-во</span>
+                        <input
+                          className="min-h-10 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                          inputMode="decimal"
+                          min={0.001}
+                          step="0.001"
+                          type="number"
+                          {...register(`items.${index}.quantity`, { valueAsNumber: true, onChange: (event) => {
+                            if (documentMode !== 'purchase') return
+                            const quantity = Number(event.target.value)
+                            const lineTotal = watchedItems[index]?.line_total ?? 0
+                            setValue(`items.${index}.unit_cost`, calculatePurchaseUnitCost(lineTotal, quantity), { shouldValidate: true })
+                          } })}
+                        />
+                      </label>
+                      {documentMode === 'purchase' ? (
+                        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
+                          <span className="truncate">{t('inventory.purchaseLineTotal')}, {getCurrencySymbol()}</span>
+                          <input
+                            className={cn('min-h-10 w-full min-w-0 rounded-md border bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15', lineTotalError ? 'border-red-400' : 'border-slate-200')}
+                            inputMode="decimal"
+                            min={0.01}
+                            placeholder="0"
+                            step="0.01"
+                            type="number"
+                            {...register(`items.${index}.line_total`, { valueAsNumber: true, onChange: (event) => {
+                              const lineTotal = Number(event.target.value)
+                              const quantity = watchedItems[index]?.quantity ?? 0
+                              setValue(`items.${index}.unit_cost`, calculatePurchaseUnitCost(lineTotal, quantity), { shouldValidate: true })
+                            } })}
+                          />
+                        </label>
+                      ) : null}
+                      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
+                        <span className="truncate">{t('inventory.purchaseUnitCost')}</span>
+                        <input
+                          className={cn('min-h-10 w-full min-w-0 rounded-md border border-slate-200 px-3 text-sm tabular-nums outline-none', documentMode === 'purchase' ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-950 focus:border-emerald-700')}
+                          min={0}
+                          readOnly={documentMode === 'purchase'}
+                          step="0.0001"
+                          tabIndex={documentMode === 'purchase' ? -1 : undefined}
+                          type="number"
+                          {...register(`items.${index}.unit_cost`, { valueAsNumber: true })}
+                        />
+                      </label>
+                      <label className="grid min-w-0 gap-1 text-xs font-medium text-emerald-800">
+                        <span className="truncate">{t('Цена продажи')}, {getCurrencySymbol()}</span>
+                        <input
+                          className="min-h-10 w-full min-w-0 rounded-md border border-emerald-500/60 bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                          inputMode="decimal"
+                          min={0}
+                          step="0.01"
+                          type="number"
+                          {...register(`items.${index}.sale_price`, { valueAsNumber: true })}
+                        />
+                      </label>
+                      {documentMode !== 'purchase' ? (
+                        <div className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
+                          <span>{t('Итого по позиции')}</span>
+                          <div className="flex min-h-10 items-center rounded-md bg-slate-100 px-3 text-sm tabular-nums text-slate-900">
+                            {formatNumber((item?.quantity ?? 0) * (item?.unit_cost ?? 0))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {lineTotalError || errors.items?.[index]?.sale_price?.message ? (
+                        <p className="col-span-2 text-xs text-red-700 sm:col-span-4">{t(lineTotalError ?? errors.items?.[index]?.sale_price?.message ?? '')}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })}
               <Button onClick={() => append({ product_mode: 'existing', product_id: '', new_product_name: '', quantity: 1, unit_cost: 0, line_total: 0, sale_price: 0, comment: '' })} type="button" variant="secondary"><Plus className="size-4" />Добавить позицию</Button>
             </div>
             {documentMode === 'purchase' ? (
@@ -776,11 +902,29 @@ export function AdminInventoryPage() {
               </div>
             ) : null}
             {errors.items?.message ? <p className="text-sm text-red-700">{t(errors.items.message)}</p> : null}
-            <div className="rounded-md bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">Итого: {formatNumber(documentTotal)} {getCurrentCurrencyCode()}</div>
             {formError ? <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{formError}</div> : null}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={discardAndCloseDocument} type="button" variant="secondary">Отмена</Button>
-              <Button disabled={isSubmitting || inventoryMutations.createDocument.isPending} type="submit">{isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{documentMode === 'purchase' ? t('Сохранить закупку') : 'Сохранить'}</Button>
+            </div>
+
+            <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 sm:px-5">
+              {isDiscardConfirmOpen ? (
+                <div className="grid gap-2 sm:flex sm:items-center sm:justify-between" role="alertdialog">
+                  <p className="text-sm font-medium text-slate-900">{t('Отменить закупку и удалить весь заполненный список?')}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <Button onClick={() => setIsDiscardConfirmOpen(false)} type="button" variant="secondary">{t('inventory.keepEditing')}</Button>
+                    <Button className="bg-red-600 text-white hover:bg-red-700" onClick={closeDocument} type="button">{t('Удалить')}</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
+                  <p className="text-sm text-slate-600">
+                    {t('Итого')}: <span className="text-lg font-semibold tabular-nums text-slate-950">{formatNumber(documentTotal)} {getCurrencySymbol()}</span>
+                  </p>
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex">
+                    <Button onClick={discardAndCloseDocument} type="button" variant="secondary">Отмена</Button>
+                    <Button className="whitespace-nowrap" disabled={isSubmitting || inventoryMutations.createDocument.isPending} type="submit">{isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{documentMode === 'purchase' ? t('Сохранить закупку') : 'Сохранить'}</Button>
+                  </div>
+                </div>
+              )}
             </div>
           </form>
         </Modal>

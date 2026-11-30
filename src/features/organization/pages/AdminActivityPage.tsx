@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { Activity } from 'lucide-react'
 import { EmptyState } from '../../../components/common/EmptyState'
 import { useAuth } from '../../../hooks/useAuth'
@@ -85,56 +87,62 @@ export function AdminActivityPage() {
   return (
     <section className="grid gap-4">
       <header className="grid gap-1">
-        <h2 className="text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
-          {t('activity.title')}
-        </h2>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <BackLink mobileOnly to="/admin/settings" />
+          <h2 className="min-w-0 text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
+            {t('activity.title')}
+          </h2>
+        </div>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
           {t('activity.description')}
         </p>
       </header>
 
       {events.length ? (
-        <div className="grid min-w-0 gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
-          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">
-            {t('activity.operationFilter')}
-            <select
-              className="min-h-10 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-emerald-600"
-              onChange={(event) => setCategory(event.target.value as ActivityCategory | 'all')}
-              value={category}
-            >
-              {availableCategories.map((item) => (
-                <option key={item} value={item}>
-                  {t(categoryLabels[item])} ({item === 'all' ? events.length : categoryCounts.get(item as ActivityCategory)})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">
-            {t('activity.areaLabel')}
-            <select
-              className="min-h-10 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-emerald-600"
-              onChange={(event) => setArea(event.target.value as ActivityArea | 'all')}
-              value={area}
-            >
-              {(['all', 'admin', 'workspace'] as const).map((item) => (
-                <option key={item} value={item}>{t(`activity.area.${item}`)}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-1">
-              {t('activity.authorFilter')}
-              <select
-                className="min-h-10 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-emerald-600"
-                onChange={(event) => setActor(event.target.value)}
-                value={actor}
-              >
-                <option value="all">{t('activity.authorAll')}</option>
-                {actors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-          </label>
-          <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-3">
-            {t('activity.resultCount', { count: filteredEvents.length })}
-          </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-slate-500">{t('activity.resultCount', { count: filteredEvents.length })}</p>
+          <FilterMenu
+            groups={[
+              {
+                key: 'category',
+                label: t('activity.operationFilter'),
+                defaultValue: 'all',
+                value: category,
+                display: 'select',
+                options: availableCategories.map((item) => ({
+                  value: item,
+                  label: t(categoryLabels[item]),
+                  count: item === 'all' ? events.length : categoryCounts.get(item as ActivityCategory),
+                })),
+              },
+              {
+                key: 'area',
+                label: t('activity.areaLabel'),
+                defaultValue: 'all',
+                value: area,
+                options: (['all', 'admin', 'workspace'] as const).map((item) => ({
+                  value: item,
+                  label: t(`activity.area.${item}`),
+                })),
+              },
+              {
+                key: 'actor',
+                label: t('activity.authorFilter'),
+                defaultValue: 'all',
+                value: actor,
+                display: 'select',
+                options: [
+                  { value: 'all', label: t('activity.authorAll') },
+                  ...actors.map(([id, name]) => ({ value: id, label: name })),
+                ],
+              },
+            ]}
+            onApply={(values) => {
+              setCategory((values.category ?? 'all') as ActivityCategory | 'all')
+              setArea((values.area ?? 'all') as ActivityArea | 'all')
+              setActor(values.actor ?? 'all')
+            }}
+          />
         </div>
       ) : null}
 
@@ -157,7 +165,7 @@ export function AdminActivityPage() {
       ) : null}
 
       {filteredEvents.length ? (
-        <div className="grid gap-3 md:hidden">
+        <div className="grid gap-3 xl:hidden">
           {filteredEvents.map((event) => {
             const details = detailsLabel(event)
             return (
@@ -194,8 +202,8 @@ export function AdminActivityPage() {
       ) : null}
 
       {filteredEvents.length ? (
-        <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm md:block">
-          <table className="min-w-[860px] w-full table-fixed text-left text-sm">
+        <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm xl:block">
+          <table className="w-full table-fixed text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="w-40 px-4 py-3">{t('activity.column.time')}</th>

@@ -1,4 +1,4 @@
-import { getCurrentCurrencyCode, setCurrentCurrencyCode } from '../../lib/money/currency'
+import { getCurrencySymbol, setCurrentCurrencyCode } from '../../lib/money/currency'
 import { ArrowLeft, HandCoins, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -437,7 +437,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                 <p className="rounded-md bg-red-50 px-3 py-3 text-sm text-red-800">{t('debt.employeeListError')}</p>
               ) : debtSummaryQuery.data?.length ? (
                 <div className="overflow-x-auto rounded-md border border-slate-200">
-                  <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+                  <table className="w-full border-collapse text-left text-sm">
                     <thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold" scope="col">{t('debt.customer')}</th>
@@ -455,7 +455,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                             <td className="whitespace-nowrap px-3 py-3">{formatDateKey(debt.incurred_on)}</td>
                             <td className={`whitespace-nowrap px-3 py-3 ${isOverdue ? 'font-semibold text-red-800' : ''}`}>{formatDateKey(debt.due_on)}</td>
                             <td className={`whitespace-nowrap px-3 py-3 text-right font-semibold ${isOverdue ? 'text-red-800' : 'text-emerald-700'}`}>
-                              {new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(debt.balance_amount))} {getCurrentCurrencyCode()}
+                              {new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(debt.balance_amount))} {getCurrencySymbol()}
                             </td>
                           </tr>
                         )

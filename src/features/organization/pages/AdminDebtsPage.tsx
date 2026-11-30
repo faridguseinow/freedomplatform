@@ -1,5 +1,7 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { Archive, Banknote, CreditCard, HandCoins, Loader2, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -22,7 +24,7 @@ const canBeArchived = (debt: CustomerDebtRow) =>
   !isArchived(debt) && (debt.status === 'paid' || debt.status === 'written_off')
 
 const formatMoney = (value: number) =>
-  `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} ${getCurrentCurrencyCode()}`
+  `${new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value)} ${getCurrencySymbol()}`
 
 const formatDate = (value: string | null) =>
   value ? new Intl.DateTimeFormat(getCurrentLocale()).format(new Date(`${value}T00:00:00`)) : '—'
@@ -206,7 +208,10 @@ export function AdminDebtsPage() {
   return (
     <section className="grid gap-5">
       <header className="grid gap-1">
-        <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">{t('debt.pageTitle')}<HelpLink section="debts" /></h2>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <BackLink mobileOnly to="/admin/settings" />
+          <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">{t('debt.pageTitle')}<HelpLink section="debts" /></h2>
+        </div>
         <p className="text-sm text-slate-600">{t('debt.pageDescription')}</p>
       </header>
 
@@ -225,30 +230,34 @@ export function AdminDebtsPage() {
         </article>
       </div>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:grid-cols-[1fr_auto]">
-        <label className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-          <input className="min-h-11 w-full rounded-md border border-slate-200 pl-10 pr-3 text-sm outline-none focus:border-emerald-700" onChange={(event) => setSearch(event.target.value)} placeholder={t('debt.search')} type="search" value={search} />
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('debt.search')}
+            type="search"
+            value={search}
+          />
         </label>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'open', 'partial', 'paid'] as const).map((item) => (
-            <button className={cn('min-h-10 rounded-md border px-3 text-sm font-medium', filter === item ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600')} key={item} onClick={() => setFilter(item)} type="button">
-              {item === 'all' ? t('debt.all') : t(statusKey[item])}
-            </button>
-          ))}
-          <button
-            className={cn(
-              'inline-flex min-h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium',
-              filter === 'archived' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600',
-            )}
-            onClick={() => setFilter('archived')}
-            type="button"
-          >
-            <Archive className="size-4" />
-            {t('debt.archiveTab')}
-            <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">{archivedDebts.length}</span>
-          </button>
-        </div>
+        <FilterMenu
+          groups={[{
+            key: 'status',
+            label: t("ui.status_f7f293b"),
+            defaultValue: 'all',
+            value: filter,
+            options: [
+              ...(['all', 'open', 'partial', 'paid'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? t('debt.all') : t(statusKey[item]),
+              })),
+              { value: 'archived', label: t('debt.archiveTab'), count: archivedDebts.length },
+            ],
+          }]}
+          onApply={(values) => setFilter((values.status ?? 'all') as DebtFilter)}
+        />
       </div>
 
       {pageError ? (
@@ -259,9 +268,9 @@ export function AdminDebtsPage() {
         <SkeletonList />
       ) : visibleDebts.length ? (
         <div className="grid gap-3">
-          <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm md:block">
-            <div className="overflow-x-auto">
-              <table className="min-w-[940px] w-full divide-y divide-slate-200 text-sm">
+          <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm xl:block">
+            <div>
+              <table className="w-full divide-y divide-slate-200 text-sm">
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
                   <tr>
                     <th className="px-3 py-3">{t('debt.customer')}</th>
@@ -299,7 +308,7 @@ export function AdminDebtsPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 md:hidden">
+          <div className="grid gap-3 xl:hidden">
             {visibleDebts.map((debt) => {
               const overdue = Boolean(debt.due_on && debt.due_on < today && debt.balance_amount > 0)
               const active = debt.status === 'open' || debt.status === 'partial'

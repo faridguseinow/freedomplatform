@@ -1,10 +1,12 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
+import { BackLink } from '../../../components/ui/BackLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { useAuth } from '../../../hooks/useAuth'
 import { useOperationalDays } from '../../shifts/operationalDaysApi'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 
 const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0) + ' ' + getCurrencySymbol()
 
 export function AdminOperationalDaysPage() {
   const { organizationId } = useAuth()
@@ -14,7 +16,10 @@ export function AdminOperationalDaysPage() {
   return (
     <section className="grid gap-5">
       <header className="grid gap-2">
-        <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Операционные дни</h2>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <BackLink to="/admin/settings" />
+          <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Операционные дни</h2>
+        </div>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">Итоги дня по всем сменам без расчёта чистой прибыли.</p>
       </header>
       {daysQuery.isLoading ? <SkeletonList rows={4} /> : null}

@@ -1,5 +1,6 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
+  BriefcaseBusiness,
   Eye,
   HelpCircle,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import { useAuth } from '../../../hooks/useAuth'
 import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { cn } from '../../../lib/utils/cn'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { todayDate } from '../../finance/financeApi'
 import {
   usePaymentMethodSummaryByShiftIds,
@@ -27,8 +29,24 @@ import { useInventoryBalances } from '../catalog/inventoryApi'
 import { usePlaces, useProducts, useServices } from '../catalog/catalogApi'
 import { SkeletonList, SkeletonStats } from '../../../components/ui/Skeleton'
 
-const formatMoney = (value: number | null | undefined) =>
+const formatNumber = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+
+const formatMoney = (value: number | null | undefined) => `${formatNumber(value)} ${getCurrencySymbol()}`
+
+const formatTime = (value: string) =>
+  new Intl.DateTimeFormat(getCurrentLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+
+// Browsers lack Azerbaijani month names, so Azerbaijani uses our catalogs.
+const formatLongDate = (date: string, t: (key: string) => string) => {
+  const [year = 1970, month = 1, day = 1] = date.split('-').map(Number)
+  const value = new Date(year, month - 1, day)
+  const locale = getCurrentLocale()
+  if (!locale.toLowerCase().startsWith('az')) {
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', weekday: 'long', year: 'numeric' }).format(value)
+  }
+  return `${day} ${t(`finance.month.${String(month).padStart(2, '0')}`)} ${year}, ${t(`shifts.weekday.${value.getDay()}`)}`
+}
 
 const formatUsageDuration = (hours: number | null | undefined, t: (value: string) => string) => {
   const totalMinutes = Math.round(Math.max(0, hours ?? 0) * 60)
@@ -41,6 +59,7 @@ const formatUsageDuration = (hours: number | null | undefined, t: (value: string
 }
 
 type StatCardProps = {
+  className?: string
   description?: string
   label: string
   to?: string
@@ -48,14 +67,15 @@ type StatCardProps = {
   tone?: 'default' | 'success' | 'warning' | 'danger'
 }
 
-function StatCard({ description, label, to, tone = 'default', value }: StatCardProps) {
+function StatCard({ className: extraClassName, description, label, to, tone = 'default', value }: StatCardProps) {
   const { t } = useI18n()
   const className = cn(
-    'rounded-lg border bg-white p-3 shadow-sm sm:p-4',
+    'min-w-0 rounded-lg border bg-white p-3 shadow-sm',
     tone === 'default' && 'border-slate-200',
     tone === 'success' && 'border-success-200 bg-success-50/40',
     tone === 'warning' && 'border-amber-200 bg-amber-50/50',
     tone === 'danger' && 'border-red-200 bg-red-50/50',
+    extraClassName,
     to && 'block transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2',
   )
   const content = (
@@ -78,7 +98,7 @@ function StatCard({ description, label, to, tone = 'default', value }: StatCardP
           </div>
         ) : null}
       </div>
-      <p className="mt-1 text-xl font-semibold text-slate-950 sm:mt-2 sm:text-2xl">{value}</p>
+      <p className="mt-1 truncate text-lg font-semibold tabular-nums text-slate-950 sm:text-xl">{value}</p>
     </>
   )
 
@@ -198,28 +218,51 @@ export function AdminDashboardPage() {
 
   return (
     <section className="grid gap-5">
-      <header className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex min-w-0 items-center justify-between gap-3">
+      <header className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <CatalogImage
               alt={currentOrganization?.name ?? 'Организация'}
-              className="size-14"
+              className="size-12 shrink-0 sm:size-14"
               imagePath={currentOrganization?.logo_path}
             />
             <div className="min-w-0">
-              <h2 className="truncate text-2xl font-semibold text-slate-950 sm:text-3xl">
+              <h2 className="truncate text-xl font-semibold text-slate-950 sm:text-2xl">
                 {currentOrganization?.name ?? t("ui.organizatsiya_48b493a")}
               </h2>
-              <p className="mt-1 text-sm font-medium text-slate-500">{reportBusinessDate}</p>
+              <p className="mt-0.5 truncate text-sm text-slate-500">{formatLongDate(reportBusinessDate, t)}</p>
+              <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                <span
+                  aria-hidden="true"
+                  className={cn('size-2 shrink-0 rounded-full', activeShift ? 'bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.2)]' : 'bg-slate-300')}
+                />
+                <span className={cn('truncate', activeShift ? 'text-emerald-800' : 'text-slate-500')}>
+                  {activeShift
+                    ? t('dashboard.shiftOpenBy', {
+                        name: activeShift.employee_full_name || activeShift.employee_email || '—',
+                        time: formatTime(activeShift.opened_at),
+                      })
+                    : t('dashboard.noOpenShift')}
+                </span>
+              </p>
             </div>
           </div>
-          <Link
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-emerald-700 px-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 sm:px-4"
-            to={buildAdminPath('/admin/live')}
-          >
-            <Eye className="size-4" />
-            <span className="hidden sm:inline">{t('dashboard.monitoring')}</span>
-          </Link>
+          <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+            <Link
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              to={getTenantRoutePath('/employee', currentOrganization?.slug)}
+            >
+              <BriefcaseBusiness aria-hidden="true" className="size-4" />
+              {t('ui.rabochee_mesto_de35a3c')}
+            </Link>
+            <Link
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-emerald-700 px-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              to={buildAdminPath('/admin/live')}
+            >
+              <Eye aria-hidden="true" className="size-4" />
+              {t('dashboard.monitoring')}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -235,19 +278,19 @@ export function AdminDashboardPage() {
         <SkeletonStats />
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
-        <StatCard label="Выручка сегодня (всего)" tone="success" value={formatMoney(paymentSummary?.total ?? 0)} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard className="col-span-2 sm:col-span-1" label="Выручка сегодня (всего)" tone="success" value={formatMoney(paymentSummary?.total ?? 0)} />
         <StatCard label="Наличными" tone="success" value={formatMoney(paymentSummary?.cash ?? 0)} />
         <StatCard label="По карте" tone="default" value={formatMoney(paymentSummary?.card ?? 0)} />
         <StatCard label="Открытые заказы" tone={openOrders ? 'warning' : 'default'} value={openOrders} />
         <StatCard label="Открытые смены" tone={openShifts ? 'success' : 'default'} value={openShifts} />
       </div>
 
-      <section className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-slate-950">{t("ui.vyruchka_po_napravleniyam_segodnya_99f8f48")}</h3>
+          <h3 className="text-base font-semibold text-slate-950 sm:text-lg">{t("ui.vyruchka_po_napravleniyam_segodnya_99f8f48")}</h3>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard
             description="Выручка по заказам PlayStation без товарных позиций. Товары из этих заказов считаются отдельно в карточке Товары."
             label="PlayStation"
@@ -273,6 +316,7 @@ export function AdminDashboardPage() {
             value={formatMoney(catalogProfit)}
           />
           <StatCard
+            className="col-span-2 sm:col-span-1"
             description="dashboard.cleanIncomeDescription"
             label="dashboard.cleanIncome"
             tone="success"
@@ -281,11 +325,11 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      <section className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-slate-950">{t("ui.vremya_po_napravleniyam_segodnya_58b54d7")}</h3>
+          <h3 className="text-base font-semibold text-slate-950 sm:text-lg">{t("ui.vremya_po_napravleniyam_segodnya_58b54d7")}</h3>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <StatCard
             description="Сумма фактического времени всех сессий PlayStation и VIP-кабинетов за выбранный операционный день."
             label="PlayStation"
@@ -309,12 +353,12 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
-      <section className="grid content-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="grid content-start gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-lg font-semibold text-slate-950">{t("ui.rabochee_sostoyanie_135cf32")}</h3>
+            <h3 className="text-base font-semibold text-slate-950 sm:text-lg">{t("ui.rabochee_sostoyanie_135cf32")}</h3>
             <LayoutDashboard className="size-5 text-emerald-700" />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
             <StatCard label="Места" to={buildAdminPath('/admin/places')} value={`${places.length} / ${t("ui.taymer_831d20c")} ${timedPlaces}`} />
             <StatCard label="Товары" to={buildAdminPath('/admin/products')} value={products.length} />
             <StatCard label="Услуги" to={buildAdminPath('/admin/services')} value={services.length} />
@@ -400,10 +444,10 @@ export function AdminDashboardPage() {
         {productProfitRows.length ? (
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
-              { label: 'dashboard.totalSold', value: formatMoney(productReportTotals.quantity) },
-              { label: 'dashboard.revenue', value: `${formatMoney(productReportTotals.revenue)} ₼` },
-              { label: 'dashboard.cost', value: `${formatMoney(productReportTotals.cost)} ₼` },
-              { label: 'dashboard.totalProfit', value: `${formatMoney(productReportTotals.profit)} ₼`, tone: 'profit' },
+              { label: 'dashboard.totalSold', value: formatNumber(productReportTotals.quantity) },
+              { label: 'dashboard.revenue', value: formatMoney(productReportTotals.revenue) },
+              { label: 'dashboard.cost', value: formatMoney(productReportTotals.cost) },
+              { label: 'dashboard.totalProfit', value: formatMoney(productReportTotals.profit), tone: 'profit' },
               { label: 'dashboard.margin', value: formatMargin(productReportTotals.profit, productReportTotals.revenue) },
             ].map((item) => (
               <div
@@ -439,25 +483,25 @@ export function AdminDashboardPage() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    <span className="font-semibold text-slate-800">{t('dashboard.piecesSold', { count: formatMoney(row.quantity) })}</span>
+                    <span className="font-semibold text-slate-800">{t('dashboard.piecesSold', { count: formatNumber(row.quantity) })}</span>
                     {' · '}{t('dashboard.inOrders', { count: row.ordersCount })}
                   </p>
                 </div>
                 <dl className="relative col-span-2 grid grid-cols-3 gap-3 text-right text-xs sm:col-span-1 sm:min-w-80">
                   <div>
                     <dt className="text-slate-500">{t('dashboard.revenue')}</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatMoney(row.revenue)} ₼</dd>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatMoney(row.revenue)}</dd>
                   </div>
                   <div>
                     <dt className="text-slate-500">{t('dashboard.cost')}</dt>
                     <dd className="mt-0.5 font-semibold tabular-nums text-slate-900" title={isService ? t('dashboard.noCostForServices') : undefined}>
-                      {isService ? '—' : `${formatMoney(row.cost)} ₼`}
+                      {isService ? '—' : formatMoney(row.cost)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-slate-500">{t('dashboard.netProfit')}</dt>
                     <dd className={cn('mt-0.5 text-sm font-bold tabular-nums', row.profit >= 0 ? 'text-success-700' : 'text-red-700')}>
-                      {formatMoney(row.profit)} ₼
+                      {formatMoney(row.profit)}
                       <span className="ml-1 text-[10px] font-medium text-slate-500">{isService ? '' : formatMargin(row.profit, row.revenue)}</span>
                     </dd>
                   </div>

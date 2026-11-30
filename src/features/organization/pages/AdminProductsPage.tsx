@@ -1,4 +1,7 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { BackLink } from '../../../components/ui/BackLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, Archive, Banknote, Boxes, Edit3, History, Loader2, Plus, RotateCcw, Save, Search, ShoppingCart, Tag, Trash2, TrendingUp, X } from 'lucide-react'
@@ -66,7 +69,7 @@ const formatStockValue = (value: number) => new Intl.NumberFormat(getCurrentLoca
 const formatPrice = (value: number | null | undefined) =>
   value === null || value === undefined || !Number.isFinite(value)
     ? '—'
-    : `${new Intl.NumberFormat(getCurrentLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ₼`
+    : `${new Intl.NumberFormat(getCurrentLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${getCurrencySymbol()}`
 
 const getMarginPercent = (sale: number | null | undefined, purchase: number | null | undefined) =>
   sale && purchase && purchase > 0 && Number.isFinite(sale) && Number.isFinite(purchase)
@@ -310,7 +313,10 @@ export function AdminProductsPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Товары<HelpLink section="catalog" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Товары<HelpLink section="catalog" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Каталог продаж с ценами и изображениями. Остатки меняются через складские документы.
           </p>
@@ -321,51 +327,48 @@ export function AdminProductsPage() {
         </Button>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[minmax(220px,1fr)_minmax(170px,240px)_auto] lg:items-end">
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>Поиск</span>
-          <span className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Название, SKU, характеристика"
-              type="search"
-              value={search}
-            />
-          </span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Название, SKU, характеристика"
+            type="search"
+            value={search}
+          />
         </label>
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>{t("ui.kategoriya_19c8583")}</span>
-          <select
-            className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-            onChange={(event) => setCategoryFilter(event.target.value)}
-            value={categoryFilter}
-          >
-            <option value="all">{t("ui.vse_kategorii_b3bf7ed")}</option>
-            <option value="uncategorized">{t("ui.bez_kategorii_5aaa8a1")}</option>
-            {productCategories.map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-wrap items-end gap-2">
-          {(['all', 'active', 'inactive', 'archived'] as const).map((item) => (
-            <button
-              className={cn(
-                'min-h-10 rounded-md border px-3 text-sm font-medium',
-                statusFilter === item
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-white text-slate-600',
-              )}
-              key={item}
-              onClick={() => setStatusFilter(item)}
-              type="button"
-            >
-              {item === 'all' ? 'Все' : statusLabel[item]}
-            </button>
-          ))}
-        </div>
+        <FilterMenu
+          groups={[
+            {
+              key: 'category',
+              label: t("ui.kategoriya_19c8583"),
+              defaultValue: 'all',
+              value: categoryFilter,
+              display: 'select',
+              options: [
+                { value: 'all', label: t("ui.vse_kategorii_b3bf7ed") },
+                { value: 'uncategorized', label: t("ui.bez_kategorii_5aaa8a1") },
+                ...productCategories.map((category) => ({ value: category.id, label: category.name })),
+              ],
+            },
+            {
+              key: 'status',
+              label: t("ui.status_f7f293b"),
+              defaultValue: 'active',
+              value: statusFilter,
+              options: (['all', 'active', 'inactive', 'archived'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? t("ui.vse_fd08da7") : statusLabel[item],
+              })),
+            },
+          ]}
+          onApply={(values) => {
+            setCategoryFilter(values.category ?? 'all')
+            setStatusFilter((values.status ?? 'active') as StatusFilter)
+          }}
+        />
       </div>
 
       {productsQuery.isLoading ? (

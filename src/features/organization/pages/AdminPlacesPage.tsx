@@ -1,4 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Archive,
@@ -512,34 +514,56 @@ export function AdminPlacesPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Места<HelpLink section="places" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Места<HelpLink section="places" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">Столы, кабинеты, игровые зоны и другие места обслуживания.</p>
         </div>
         <Button onClick={() => openCreate(getNextWorkspaceDefaults())} type="button"><Plus className="size-4" />Создать место</Button>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>Поиск</span>
-          <span className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" onChange={(event) => setSearch(event.target.value)} placeholder="Название или описание" type="search" value={search} />
-          </span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Название или описание"
+            type="search"
+            value={search}
+          />
         </label>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'table', 'vip_room', 'playstation', 'billiard', 'racing', 'private_room', 'service_area', 'other'] as const).map((item) => (
-            <button className={cn('min-h-9 rounded-md border px-3 text-sm font-medium', typeFilter === item ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600')} key={item} onClick={() => setTypeFilter(item)} type="button">
-              {item === 'all' ? 'Все типы' : placeTypeLabel[item]}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'active', 'inactive'] as const).map((item) => (
-            <button className={cn('min-h-9 rounded-md border px-3 text-sm font-medium', statusFilter === item ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600')} key={item} onClick={() => setStatusFilter(item)} type="button">
-              {item === 'all' ? 'Все статусы' : statusLabel[item]}
-            </button>
-          ))}
-        </div>
+        <FilterMenu
+          groups={[
+            {
+              key: 'type',
+              label: 'Тип',
+              defaultValue: 'all',
+              value: typeFilter,
+              options: (['all', 'table', 'vip_room', 'playstation', 'billiard', 'racing', 'private_room', 'service_area', 'other'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? 'Все типы' : placeTypeLabel[item],
+              })),
+              display: 'chips',
+            },
+            {
+              key: 'status',
+              label: 'Статус',
+              defaultValue: 'active',
+              value: statusFilter,
+              options: (['all', 'active', 'inactive'] as const).map((item) => ({
+                value: item,
+                label: item === 'all' ? 'Все статусы' : statusLabel[item],
+              })),
+            },
+          ]}
+          onApply={(values) => {
+            setTypeFilter((values.type ?? 'all') as TypeFilter)
+            setStatusFilter((values.status ?? 'active') as StatusFilter)
+          }}
+        />
       </div>
 
       {placesQuery.isLoading ? <SkeletonCardGrid count={8} variant="compact" /> : null}

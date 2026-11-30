@@ -1,4 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Archive, Edit3, Loader2, Plus, RotateCcw, Save, Tags, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -166,7 +168,10 @@ export function AdminCategoriesPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">Категории<HelpLink section="catalog" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold text-slate-950 sm:text-3xl">Категории<HelpLink section="catalog" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Группы для товаров, услуг и мест. Категория необязательна для элементов каталога.
           </p>
@@ -177,22 +182,21 @@ export function AdminCategoriesPage() {
         </Button>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        {(['all', 'product', 'service', 'place'] as const).map((item) => (
-          <button
-            className={cn(
-              'min-h-9 rounded-md border px-3 text-sm font-medium',
-              typeFilter === item
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-slate-200 bg-white text-slate-600 hover:text-slate-950',
-            )}
-            key={item}
-            onClick={() => setTypeFilter(item)}
-            type="button"
-          >
-            {item === 'all' ? 'Все' : typeLabel[item]}
-          </button>
-        ))}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-medium text-slate-500"><span>Категории</span> · {visibleCategories.length}</p>
+        <FilterMenu
+          groups={[{
+            key: 'type',
+            label: 'Тип',
+            defaultValue: 'all',
+            value: typeFilter,
+            options: (['all', 'product', 'service', 'place'] as const).map((item) => ({
+              value: item,
+              label: item === 'all' ? 'Все' : typeLabel[item],
+            })),
+          }]}
+          onApply={(values) => setTypeFilter((values.type ?? 'all') as CatalogCategoryType | 'all')}
+        />
       </div>
 
       {categoriesQuery.isLoading ? (

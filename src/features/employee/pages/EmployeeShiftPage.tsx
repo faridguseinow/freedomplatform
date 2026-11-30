@@ -1,5 +1,5 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { formatAzn } from './helpers/format'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
@@ -594,7 +594,7 @@ export function EmployeeShiftPage() {
                 onChange={(event) => setActualCashInput(event.target.value)}
                 required
                 step="0.01"
-                suffix={getCurrentCurrencyCode()}
+                suffix={getCurrencySymbol()}
                 type="number"
                 value={actualCashInput}
               />

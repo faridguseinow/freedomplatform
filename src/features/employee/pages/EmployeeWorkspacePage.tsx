@@ -2,6 +2,7 @@ import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { formatNumericTime } from '../../../lib/i18n/dateTime'
 import {
   Banknote,
+  ArrowLeft,
   ArrowRightLeft,
   ChevronDown,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { CatalogImage } from '../../../components/common/CatalogImage'
 import { Button } from '../../../components/ui/Button'
 import { Modal, ModalDismiss } from '../../../components/ui/Modal'
@@ -202,7 +204,7 @@ function CatalogAddButton({
 }
 
 export function EmployeeWorkspacePage() {
-  const { organizationId, role, user } = useAuth()
+  const { currentOrganization, organizationId, role, user } = useAuth()
   const sessionAlarmSound = useSessionAlarmSound(user?.id).data
   const { language, t } = useI18n()
   const workspaceQuery = useEmployeeWorkspaceData(organizationId)
@@ -987,11 +989,20 @@ export function EmployeeWorkspacePage() {
     <section className="flex min-h-[calc(100svh-1.25rem)] flex-col gap-3">
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div> : null}
       {isWorkspaceReadOnly ? (
-        <div className="rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-950">
-          <p className="font-semibold">{t('Режим просмотра')}</p>
-          <p className="mt-1 text-xs leading-5 text-cyan-800">
-            {t('Вы просматриваете рабочие места без смены. Действия с заказами, сессиями и оплатами отключены.')}
-          </p>
+        <div className="flex flex-col gap-3 rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-950 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="font-semibold">{t('Режим просмотра')}</p>
+            <p className="mt-1 text-xs leading-5 text-cyan-800">
+              {t('Вы просматриваете рабочие места без смены. Действия с заказами, сессиями и оплатами отключены.')}
+            </p>
+          </div>
+          <Link
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
+            to={getTenantRoutePath('/admin', currentOrganization?.slug)}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {t('В админку')}
+          </Link>
         </div>
       ) : null}
 

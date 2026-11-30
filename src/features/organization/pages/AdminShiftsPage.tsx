@@ -1,6 +1,7 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
-import { Archive, CalendarDays, Eye, Trash2, X } from 'lucide-react'
+import { Archive, ChevronRight, Clock, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Modal, ModalCloseButton } from '../../../components/ui/Modal'
@@ -12,36 +13,80 @@ import { cn } from '../../../lib/utils/cn'
 import { getCurrentFinancialCycle } from '../../finance/financialCycle'
 import { todayDate } from '../../finance/financeApi'
 import { useFinancialPeriods } from '../../finance/financialPeriodsApi'
-import { shiftStatusLabel, useAdminShiftMutations, useAdminShifts } from '../../shifts/shiftsApi'
+import { shiftStatusLabel, useAdminShifts } from '../../shifts/shiftsApi'
 import { SkeletonList } from '../../../components/ui/Skeleton'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
+import type { ShiftStatus } from '../../../lib/supabase/database.types'
 
 const formatMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0) + ' ' + getCurrencySymbol()
 
-const metrics = [
-  { key: 'opening_cash_amount', label: 'shifts.openingCash' },
-  { key: 'cash_sales_total', label: 'shifts.cashEarned' },
-  { key: 'card_transfer_sales_total', label: 'Переводы на карту' },
-  { key: 'expected_cash_amount', label: 'Ожидаемая касса' },
-  { key: 'actual_cash_amount', label: 'Фактическая касса' },
-  { key: 'cash_variance', label: 'Расхождение' },
-] as const
+const shiftRevenue = (shift: AdminShiftReportRow) =>
+  Number(shift.cash_sales_total ?? 0) + Number(shift.card_transfer_sales_total ?? 0)
 
-type ShiftMetricKey = (typeof metrics)[number]['key']
+const formatTime = (value: string | null | undefined) =>
+  value
+    ? new Intl.DateTimeFormat(getCurrentLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+    : null
 
-const getMetricValue = (shift: AdminShiftReportRow, key: ShiftMetricKey) => Number(shift[key] ?? 0)
+// Browsers lack Azerbaijani month names, so Azerbaijani uses our catalogs.
+const formatDayLabel = (date: string, t: (key: string) => string) => {
+  const [year = 1970, month = 1, day = 1] = date.split('-').map(Number)
+  const value = new Date(year, month - 1, day)
+  const locale = getCurrentLocale()
+  if (!locale.toLowerCase().startsWith('az')) {
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', weekday: 'long' }).format(value)
+  }
+  const weekday = value.getDay()
+  return `${day} ${t(`finance.month.${String(month).padStart(2, '0')}`)}, ${t(`shifts.weekday.${weekday}`)}`
+}
+
+const statusAccent: Record<ShiftStatus, string> = {
+  open: 'bg-emerald-500',
+  closing: 'bg-amber-500',
+  closed: 'bg-slate-300',
+  force_closed: 'bg-red-400',
+}
+
+const statusPill: Record<ShiftStatus, string> = {
+  open: 'bg-emerald-50 text-emerald-800',
+  closing: 'bg-amber-50 text-amber-800',
+  closed: 'bg-slate-100 text-slate-600',
+  force_closed: 'bg-red-50 text-red-700',
+}
+
+const statusFilters = ['all', 'open', 'closed'] as const
+type StatusFilter = (typeof statusFilters)[number]
+const varianceFilters = ['all', 'variance'] as const
+type VarianceFilter = (typeof varianceFilters)[number]
 
 export function AdminShiftsPage() {
-  const { currentOrganization, organizationId, role } = useAuth()
+  const { currentOrganization, organizationId } = useAuth()
   const { t } = useI18n()
   const shiftsQuery = useAdminShifts(organizationId, 'all')
   const periodsQuery = useFinancialPeriods(organizationId)
-  const mutations = useAdminShiftMutations(organizationId)
   const [selectedPeriodId, setSelectedPeriodId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [varianceFilter, setVarianceFilter] = useState<VarianceFilter>('all')
   const shifts = useMemo(() => shiftsQuery.data ?? [], [shiftsQuery.data])
+  const visibleShifts = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return shifts.filter((shift) => {
+      if (statusFilter === 'open' && !(shift.status === 'open' || shift.status === 'closing')) return false
+      if (statusFilter === 'closed' && !(shift.status === 'closed' || shift.status === 'force_closed')) return false
+      if (varianceFilter === 'variance' && !Number(shift.cash_variance ?? 0)) return false
+      if (!needle) return true
+      return [shift.shift_template_name, shift.employee_full_name, shift.employee_email, shift.business_date]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(needle)
+    })
+  }, [search, shifts, statusFilter, varianceFilter])
   const dayGroups = useMemo(() => {
     const groups = new Map<string, AdminShiftReportRow[]>()
-    shifts.forEach((shift) => {
+    visibleShifts.forEach((shift) => {
       const group = groups.get(shift.business_date) ?? []
       group.push(shift)
       groups.set(shift.business_date, group)
@@ -52,7 +97,7 @@ export function AdminShiftsPage() {
       shifts: [...dayShifts].sort((first, second) =>
         new Date(first.opened_at).getTime() - new Date(second.opened_at).getTime()),
     }))
-  }, [shifts])
+  }, [visibleShifts])
   const finalizedPeriods = useMemo(
     () => (periodsQuery.data ?? []).filter((period) => period.status === 'approved' || period.status === 'locked'),
     [periodsQuery.data],
@@ -66,7 +111,7 @@ export function AdminShiftsPage() {
         period,
         shiftsCount: groups.reduce((sum, group) => sum + group.shifts.length, 0),
         totalRevenue: groups.reduce((sum, group) => sum + group.shifts.reduce(
-          (daySum, shift) => daySum + Number(shift.cash_sales_total ?? 0) + Number(shift.card_transfer_sales_total ?? 0),
+          (daySum, shift) => daySum + shiftRevenue(shift),
           0,
         ), 0),
       }
@@ -83,7 +128,6 @@ export function AdminShiftsPage() {
     [periodsQuery.data],
   )
   const selectedPeriod = periodGroups.find(({ period }) => period.id === selectedPeriodId) ?? null
-  const isPlatformOwner = role === 'platform_owner'
   const buildAdminPath = (path: string) =>
     getTenantRoutePath(path, currentOrganization?.slug)
   const getShiftTemplateName = (shift: AdminShiftReportRow) => {
@@ -92,175 +136,121 @@ export function AdminShiftsPage() {
     const translatedName = t(name.toLocaleLowerCase())
     return translatedName === name.toLocaleLowerCase() ? name : translatedName
   }
-  const deleteShift = (shift: AdminShiftReportRow) => {
-    const confirmation = window.confirm(
-      t("ui.udalit_smenu_navsegda_vse_zakazy_oplaty_dohody_i_skl_3b17f71"),
-    )
-    if (!confirmation) return
-
-    const comment = window.prompt(t("ui.kommentariy_udaleniya_smeny_0215ab5"), t("ui.udaleno_vladeltsem_platformy_46b956e"))
-    mutations.deleteShift.mutate({ shiftId: shift.id, comment })
-  }
+  const currentShiftCount = currentDayGroups.reduce((sum, group) => sum + group.shifts.length, 0)
+  const currentRevenue = currentDayGroups.reduce(
+    (sum, group) => sum + group.shifts.reduce((daySum, shift) => daySum + shiftRevenue(shift), 0),
+    0,
+  )
 
   type ShiftDayGroup = (typeof dayGroups)[number]
 
-  const renderDesktopGroups = (groups: ShiftDayGroup[], allowDelete: boolean) => (
-    <div className="hidden min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm xl:block">
-      <div className="h-full overflow-auto overscroll-contain">
-        <table className="min-w-full border-separate border-spacing-0 text-sm">
-          <thead className="sticky top-0 z-20 bg-slate-50 shadow-[0_1px_0_0_rgb(226_232_240)]">
-            <tr>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.smena_d5ff8af")}</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500">{t("ui.status_f7f293b")}</th>
-              {metrics.map((metric) => (
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500" key={metric.key}>
-                  {t(metric.label)}
-                </th>
-              ))}
-              <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-500">{t("ui.deystviya_9978ac3")}</th>
-            </tr>
-          </thead>
-          {groups.map((group, groupIndex) => (
-            <tbody className="divide-y divide-slate-100 bg-white" key={group.date}>
-              {groupIndex > 0 ? (
-                <tr aria-hidden="true">
-                  <td className="h-5 border-0 bg-slate-50 p-0" colSpan={metrics.length + 3} />
-                </tr>
-              ) : null}
-              <tr className="shift-day-header bg-emerald-700/75">
-                <th className="rounded-t-lg border-y border-emerald-800 px-4 py-2 text-left text-sm font-semibold text-white" colSpan={metrics.length + 3}>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2">
-                      <CalendarDays className="size-4" />
-                      {group.date}
-                    </span>
-                    <span className="rounded-md border border-emerald-500 bg-emerald-800 px-2 py-1 text-xs font-semibold text-white">
-                      {t('shifts.shiftsForDay', { count: group.shifts.length })}
-                    </span>
-                  </div>
-                </th>
-              </tr>
-              {group.shifts.map((shift, shiftIndex) => (
-                <tr className="hover:bg-slate-50/80" key={shift.id}>
-                  <td className={cn(
-                    'whitespace-nowrap border-t border-slate-200 px-4 py-3 text-slate-700',
-                    shiftIndex === group.shifts.length - 1 && 'border-b border-emerald-300 first:rounded-bl-lg',
-                  )}>{getShiftTemplateName(shift)}</td>
-                  <td className={cn(
-                    'whitespace-nowrap border-t border-slate-200 px-4 py-3',
-                    shiftIndex === group.shifts.length - 1 && 'border-b border-emerald-300',
-                  )}>
-                    <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                      {t(shiftStatusLabel[shift.status])}
-                    </span>
-                  </td>
-                  {metrics.map((metric) => (
-                    <td className={cn(
-                      'whitespace-nowrap border-t border-slate-200 px-4 py-3 text-right font-medium text-slate-950',
-                      shiftIndex === group.shifts.length - 1 && 'border-b border-emerald-300',
-                      shiftIndex === group.shifts.length - 1
-                        && metric.key === 'actual_cash_amount'
-                        && shift.actual_cash_amount !== null
-                        && 'bg-emerald-50/60',
-                    )} key={metric.key}>
-                      {formatMoney(getMetricValue(shift, metric.key))}
-                    </td>
-                  ))}
-                  <td className={cn(
-                    'border-t border-slate-200 px-4 py-3',
-                    shiftIndex === group.shifts.length - 1 && 'rounded-br-lg border-b border-emerald-300',
-                  )}>
-                    <div className="flex justify-end gap-2">
-                      <Link
-                        className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                        to={buildAdminPath(`/admin/shifts/${shift.id}`)}
-                      >
-                        <Eye className="size-4" /> {t("ui.detali_85a76a7")}
-                      </Link>
-                      {allowDelete && isPlatformOwner ? (
-                        <button
-                          className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-red-100 bg-white px-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                          disabled={mutations.deleteShift.isPending}
-                          onClick={() => deleteShift(shift)}
-                          type="button"
-                        >
-                          <Trash2 className="size-4" /> {t("ui.udalit_86ea33a")}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
+  const renderShift = (shift: AdminShiftReportRow) => {
+    const variance = Number(shift.cash_variance ?? 0)
+    const opened = formatTime(shift.opened_at)
+    const closed = formatTime(shift.closed_at)
+    return (
+      <Link
+        className="relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 overflow-hidden rounded-lg border border-slate-200 bg-white py-2.5 pl-4 pr-2 shadow-sm transition-colors hover:border-emerald-200 active:bg-slate-50 lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_8rem_auto]"
+        key={shift.id}
+        to={buildAdminPath(`/admin/shifts/${shift.id}`)}
+      >
+        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', statusAccent[shift.status])} />
+        <div className="min-w-0">
+          <h4 className="flex min-w-0 items-baseline gap-1.5 text-[15px] font-semibold text-slate-950">
+            <span className="truncate">{shift.employee_full_name || shift.employee_email || getShiftTemplateName(shift)}</span>
+          </h4>
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+            <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold', statusPill[shift.status])}>
+              {t(shiftStatusLabel[shift.status])}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+              <Clock aria-hidden="true" className="size-3" />
+              {opened}{closed ? `–${closed}` : ''}
+            </span>
+            <span className="truncate">· {getShiftTemplateName(shift)}</span>
+          </p>
+        </div>
+        <div className="hidden text-right lg:block">
+          <p className="text-[11px] font-semibold uppercase text-slate-400">{t('shifts.cashShort')}</p>
+          <p className="text-sm font-medium tabular-nums text-slate-800">{formatMoney(shift.cash_sales_total)}</p>
+        </div>
+        <div className="hidden text-right lg:block">
+          <p className="text-[11px] font-semibold uppercase text-slate-400">{t('shifts.cardShort')}</p>
+          <p className="text-sm font-medium tabular-nums text-slate-800">{formatMoney(shift.card_transfer_sales_total)}</p>
+        </div>
+        <div className="hidden text-right lg:block">
+          <p className="text-[11px] font-semibold uppercase text-slate-400">{t('shifts.varianceShort')}</p>
+          <p className={cn(
+            'text-sm font-medium tabular-nums',
+            variance < 0 ? 'text-red-700' : variance > 0 ? 'text-amber-700' : 'text-slate-400',
+          )}>
+            {variance > 0 ? '+' : ''}{formatMoney(variance)}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="hidden text-[11px] font-semibold uppercase text-slate-400 lg:block">{t('shifts.revenueShort')}</p>
+          <p className="whitespace-nowrap text-[15px] font-semibold tabular-nums text-slate-950">{formatMoney(shiftRevenue(shift))}</p>
+          {variance ? (
+            <p className={cn(
+              'mt-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums lg:hidden',
+              variance < 0 ? 'text-red-700' : 'text-amber-700',
+            )}>
+              {variance < 0 ? t('shifts.shortage') : t('shifts.overage')} {formatMoney(Math.abs(variance))}
+            </p>
+          ) : null}
+        </div>
+        <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
+      </Link>
+    )
+  }
+
+  const renderGroups = (groups: ShiftDayGroup[]) => (
+    <div className="grid gap-4">
+      {groups.map((group) => {
+        const dayRevenue = group.shifts.reduce((sum, shift) => sum + shiftRevenue(shift), 0)
+        return (
+          <section className="grid gap-2" key={group.date}>
+            <header className="flex items-baseline justify-between gap-3 px-1">
+              <h4 className="min-w-0 truncate text-sm font-semibold text-slate-700">
+                {formatDayLabel(group.date, t)}
+                <span className="ml-2 text-xs font-medium normal-case text-slate-400">
+                  {t('shifts.shiftsInPeriod', { count: group.shifts.length })}
+                </span>
+              </h4>
+              <span className="shrink-0 text-sm font-semibold tabular-nums text-success-800">{formatMoney(dayRevenue)}</span>
+            </header>
+            <div className="grid gap-2">{group.shifts.map(renderShift)}</div>
+          </section>
+        )
+      })}
     </div>
   )
 
-  const renderMobileGroups = (groups: ShiftDayGroup[], allowDelete: boolean) => (
-    <div className="grid gap-3 xl:hidden">
-      {groups.map((group) => (
-        <section className="overflow-hidden rounded-lg border border-emerald-300 bg-white shadow-sm ring-1 ring-emerald-100" key={group.date}>
-          <header className="shift-day-header flex items-center justify-between gap-3 border-b border-emerald-800 bg-emerald-700/75 px-3 py-2">
-            <h3 className="inline-flex items-center gap-2 font-semibold text-white">
-              <CalendarDays className="size-4" /> {group.date}
-            </h3>
-            <span className="rounded-md border border-emerald-500 bg-emerald-800 px-2 py-1 text-xs font-medium text-white">
-              {t('shifts.shiftsForDay', { count: group.shifts.length })}
-            </span>
-          </header>
-          <div className="grid divide-y divide-slate-100">
-            {group.shifts.map((shift, shiftIndex) => (
-              <article className="p-3" key={shift.id}>
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="min-w-0 truncate font-semibold text-slate-950">{getShiftTemplateName(shift)}</h3>
-                  <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                    {t(shiftStatusLabel[shift.status])}
-                  </span>
-                </div>
-                <dl className="mt-3 grid grid-cols-2 gap-2">
-                  {metrics.map((metric) => (
-                    <div className={cn(
-                      'rounded-md border border-slate-100 bg-slate-50 px-3 py-2',
-                      shiftIndex === group.shifts.length - 1
-                        && metric.key === 'actual_cash_amount'
-                        && shift.actual_cash_amount !== null
-                        && 'bg-emerald-50/60',
-                    )} key={metric.key}>
-                      <dt className="text-[11px] font-semibold uppercase text-slate-500">{t(metric.label)}</dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-slate-950">{formatMoney(getMetricValue(shift, metric.key))}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className={cn('mt-3 grid gap-2', allowDelete && isPlatformOwner && 'sm:grid-cols-2')}>
-                  <Link
-                    className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                    to={buildAdminPath(`/admin/shifts/${shift.id}`)}
-                  >
-                    <Eye className="size-4" /> {t("ui.detali_85a76a7")}
-                  </Link>
-                  {allowDelete && isPlatformOwner ? (
-                    <button
-                      className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-red-100 bg-white px-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={mutations.deleteShift.isPending}
-                      onClick={() => deleteShift(shift)}
-                      type="button"
-                    >
-                      <Trash2 className="size-4" /> {t("ui.udalit_86ea33a")}
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
+  const activeFilterGroups = [
+    {
+      key: 'status',
+      label: t("ui.status_f7f293b"),
+      defaultValue: 'all',
+      value: statusFilter,
+      options: statusFilters.map((item) => ({
+        value: item,
+        label: item === 'all' ? t("ui.vse_fd08da7") : item === 'open' ? t('shifts.filterOpen') : t('shifts.filterClosed'),
+      })),
+    },
+    {
+      key: 'variance',
+      label: t('shifts.varianceShort'),
+      defaultValue: 'all',
+      value: varianceFilter,
+      options: varianceFilters.map((item) => ({
+        value: item,
+        label: item === 'all' ? t("ui.vse_fd08da7") : t('shifts.filterWithVariance'),
+      })),
+    },
+  ]
 
   return (
-    <section className="grid gap-4 xl:h-[calc(100svh-2.75rem)] xl:grid-rows-[auto_minmax(0,1fr)_auto] xl:overflow-hidden">
+    <section className="grid gap-4">
       <header className="grid gap-2">
         <h2 className="text-2xl font-semibold text-slate-950 sm:text-3xl">{t("ui.smeny_415748c")}<HelpLink section="shifts" /></h2>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
@@ -268,25 +258,47 @@ export function AdminShiftsPage() {
         </p>
       </header>
 
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">{t("ui.poisk_6433b52")}</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('shifts.searchPlaceholder')}
+            type="search"
+            value={search}
+          />
+        </label>
+        <FilterMenu
+          groups={activeFilterGroups}
+          onApply={(values) => {
+            setStatusFilter((statusFilters as readonly string[]).includes(values.status ?? '') ? values.status as StatusFilter : 'all')
+            setVarianceFilter(values.variance === 'variance' ? 'variance' : 'all')
+          }}
+        />
+      </div>
+
       {shiftsQuery.isLoading ? (
         <SkeletonList />
       ) : null}
 
-      <section className="flex min-h-0 flex-col gap-3">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-950">{t('shifts.currentPeriod')}</h3>
-            <p className="text-sm text-slate-600">{currentCycle.start} — {currentCycle.end}</p>
+      <section className="grid gap-3">
+        <div className="flex items-end justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-950">{t('shifts.currentPeriod')}</h3>
+            <p className="text-xs text-slate-500 tabular-nums">{currentCycle.start} — {currentCycle.end}</p>
+            <p className="mt-0.5 text-xs font-medium text-slate-600">{t('shifts.shiftsInPeriod', { count: currentShiftCount })}</p>
           </div>
-          <p className="text-sm font-medium text-slate-600">
-            {t('shifts.shiftsInPeriod', { count: currentDayGroups.reduce((sum, group) => sum + group.shifts.length, 0) })}
-          </p>
+          <div className="shrink-0 text-right">
+            <p className="text-[11px] font-semibold uppercase text-slate-400">{t('shifts.totalRevenue')}</p>
+            <p className="text-lg font-semibold tabular-nums text-success-800">{formatMoney(currentRevenue)}</p>
+          </div>
         </div>
-        {currentDayGroups.length ? renderDesktopGroups(currentDayGroups, true) : null}
-        {currentDayGroups.length ? renderMobileGroups(currentDayGroups, true) : null}
+        {currentDayGroups.length ? renderGroups(currentDayGroups) : null}
 
         {!shiftsQuery.isLoading && currentDayGroups.length === 0 ? (
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-600">
             {t("ui.smeny_ne_naydeny_6a589a1")}
           </div>
         ) : null}
@@ -325,7 +337,7 @@ export function AdminShiftsPage() {
 
       {selectedPeriod ? (
         <Modal onClose={() => setSelectedPeriodId(null)}>
-          <div className="flex h-[min(90svh,56rem)] w-full max-w-6xl flex-col gap-4 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-5">
+          <div className="flex h-[min(90svh,56rem)] w-full max-w-4xl flex-col gap-4 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-xl sm:p-5">
             <div className="flex shrink-0 items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-semibold text-slate-950">{t('shifts.closedPeriod')}</h3>
@@ -340,28 +352,17 @@ export function AdminShiftsPage() {
                 <X className="size-4" />
               </ModalCloseButton>
             </div>
-            {selectedPeriod.groups.length ? renderDesktopGroups(selectedPeriod.groups, false) : null}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain xl:hidden">
-              {selectedPeriod.groups.length ? renderMobileGroups(selectedPeriod.groups, false) : (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {selectedPeriod.groups.length ? renderGroups(selectedPeriod.groups) : (
                 <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
                   {t("ui.smeny_ne_naydeny_6a589a1")}
                 </div>
               )}
             </div>
-            {!selectedPeriod.groups.length ? (
-              <div className="hidden rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 xl:block">
-                {t("ui.smeny_ne_naydeny_6a589a1")}
-              </div>
-            ) : null}
           </div>
         </Modal>
       ) : null}
 
-      {!shiftsQuery.isLoading && shifts.length === 0 && !periodGroups.length ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 md:hidden">
-          {t("ui.smeny_ne_naydeny_6a589a1")}
-        </div>
-      ) : null}
     </section>
   )
 }

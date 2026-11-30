@@ -1,5 +1,7 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { getCurrentCurrencyCode } from '../../../lib/money/currency'
+import { FilterMenu, type FilterGroup } from '../../../components/ui/FilterMenu'
+import { BackLink } from '../../../components/ui/BackLink'
+import { getCurrentCurrencyCode, getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
   ArrowDownRight,
@@ -18,6 +20,7 @@ import {
   ReceiptText,
   Repeat,
   Save,
+  Search,
   Settings,
   ShoppingCart,
   Trash2,
@@ -261,10 +264,12 @@ function PlatformPeriodFields({
   )
 }
 
-const money = (value: number | null | undefined) =>
+const formatPlainMoney = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(
     value ?? 0,
   )
+
+const money = (value: number | null | undefined) => `${formatPlainMoney(value)} ${getCurrencySymbol()}`
 
 const formatUsageDuration = (hours: number | null | undefined, t: (value: string) => string) => {
   const totalMinutes = Math.round(Math.max(0, hours ?? 0) * 60)
@@ -336,19 +341,25 @@ function PageHeader({
   title,
   description,
   action,
+  back,
 }: {
   title: string
   description: string
   action?: ReactNode
+  /** Parent page to return to; shows a back button left of the title. */
+  back?: string
 }) {
   const { t } = useI18n()
 
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="grid gap-2">
-        <h2 className="text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
-          {t(title)}
-        <HelpLink section="finance" /></h2>
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          {back ? <BackLink to={back} /> : null}
+          <h2 className="min-w-0 text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
+            {t(title)}
+          <HelpLink section="finance" /></h2>
+        </div>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">{t(description)}</p>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
@@ -856,7 +867,7 @@ function PaymentLineChart({ compact = false, points }: { compact?: boolean; poin
   const gradientId = compact ? 'payment-line-gradient-compact' : 'payment-line-gradient-full'
 
   return (
-    <div className={compact ? 'w-full' : 'min-w-[64rem]'}>
+    <div className="w-full">
       <div className={cn('grid gap-2', compact ? 'grid-cols-[3.25rem_1fr]' : 'grid-cols-[4rem_1fr]')}>
         <div
           className={cn(
@@ -974,7 +985,7 @@ function PaymentTrafficAnalytics({ organizationId }: { organizationId: string | 
       <div className="min-w-0 lg:hidden">
         <PaymentLineChart compact points={mobilePoints} />
       </div>
-      <div className="hidden overflow-x-auto pb-2 lg:block">
+      <div className="hidden pb-2 lg:block">
         <PaymentLineChart points={points} />
       </div>
     </section>
@@ -1074,6 +1085,152 @@ function MonthlyForecastAnalytics({
   )
 }
 
+const AMOUNT_RANGES = [
+  { value: 'lt20', min: 0, max: 20 },
+  { value: '20to100', min: 20, max: 100 },
+  { value: '100to500', min: 100, max: 500 },
+  { value: 'gte500', min: 500, max: Number.POSITIVE_INFINITY },
+] as const
+
+type TransactionSort = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc'
+
+const transactionDate = (row: FinanceTransactionRow) => row.paid_date ?? row.accrual_date
+
+/** Search, filters (category, amount, payment method) and sorting for a list of finance rows. */
+function useTransactionFilters(
+  rows: FinanceTransactionRow[],
+  categories: FinanceCategoryRow[] | undefined,
+) {
+  const { t } = useI18n()
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('all')
+  const [amount, setAmount] = useState('all')
+  const [method, setMethod] = useState('all')
+  const [sort, setSort] = useState<TransactionSort>('newest')
+  const categoryById = new Map((categories ?? []).map((item) => [item.id, item.name]))
+  const currency = getCurrencySymbol()
+
+  const categoryCounts = new Map<string, number>()
+  const methodCounts = new Map<string, number>()
+  rows.forEach((row) => {
+    const categoryKey = row.category_id ?? 'none'
+    categoryCounts.set(categoryKey, (categoryCounts.get(categoryKey) ?? 0) + 1)
+    const methodKey = row.payment_method ?? 'none'
+    methodCounts.set(methodKey, (methodCounts.get(methodKey) ?? 0) + 1)
+  })
+
+  const needle = search.trim().toLowerCase()
+  const range = AMOUNT_RANGES.find((item) => item.value === amount)
+  const filtered = rows
+    .filter((row) => {
+      if (category !== 'all' && (row.category_id ?? 'none') !== category) return false
+      if (method !== 'all' && (row.payment_method ?? 'none') !== method) return false
+      if (range && (row.amount < range.min || row.amount >= range.max)) return false
+      if (!needle) return true
+      return [row.title, row.description, row.recipient_or_supplier, row.reference]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(needle)
+    })
+    .sort((left, right) => {
+      if (sort === 'amount_desc') return right.amount - left.amount
+      if (sort === 'amount_asc') return left.amount - right.amount
+      const byDate = transactionDate(left).localeCompare(transactionDate(right))
+        || left.created_at.localeCompare(right.created_at)
+      return sort === 'oldest' ? byDate : -byDate
+    })
+
+  const groups: FilterGroup[] = [
+    {
+      key: 'category',
+      label: t("ui.kategoriya_19c8583"),
+      defaultValue: 'all',
+      value: category,
+      display: 'chips',
+      options: [
+        { value: 'all', label: t("ui.vse_fd08da7"), count: rows.length },
+        ...[...categoryCounts.entries()]
+          .map(([id, count]) => ({
+            value: id,
+            label: id === 'none' ? t("ui.bez_kategorii_5aaa8a1") : t(categoryById.get(id) ?? '—'),
+            count,
+          }))
+          .sort((left, right) => right.count - left.count),
+      ],
+    },
+    {
+      key: 'amount',
+      label: t('finance.filter.amount'),
+      defaultValue: 'all',
+      value: amount,
+      options: [
+        { value: 'all', label: t("ui.vse_fd08da7") },
+        { value: 'lt20', label: `< 20 ${currency}` },
+        { value: '20to100', label: `20–100 ${currency}` },
+        { value: '100to500', label: `100–500 ${currency}` },
+        { value: 'gte500', label: `500+ ${currency}` },
+      ],
+    },
+    {
+      key: 'method',
+      label: t('finance.filter.method'),
+      defaultValue: 'all',
+      value: method,
+      options: [
+        { value: 'all', label: t("ui.vse_fd08da7") },
+        ...[...methodCounts.entries()].map(([value, count]) => ({
+          value,
+          label: value === 'none'
+            ? t('finance.filter.noMethod')
+            : t(methodOptions.find((item) => item.value === value)?.label ?? value),
+          count,
+        })),
+      ],
+    },
+    {
+      key: 'sort',
+      label: t('finance.filter.sort'),
+      defaultValue: 'newest',
+      value: sort,
+      options: (['newest', 'oldest', 'amount_desc', 'amount_asc'] as const).map((item) => ({
+        value: item,
+        label: t(`finance.sort.${item}`),
+      })),
+    },
+  ]
+
+  const toolbar = (
+    <div className="flex items-center gap-2">
+      <label className="relative min-w-0 flex-1">
+        <span className="sr-only">{t("ui.poisk_6433b52")}</span>
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+        <input
+          className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={t('finance.searchTransactions')}
+          type="search"
+          value={search}
+        />
+      </label>
+      <FilterMenu
+        groups={groups}
+        onApply={(values) => {
+          setCategory(values.category ?? 'all')
+          setAmount(values.amount ?? 'all')
+          setMethod(values.method ?? 'all')
+          setSort((values.sort ?? 'newest') as TransactionSort)
+        }}
+      />
+    </div>
+  )
+
+  const isFiltered = Boolean(needle) || category !== 'all' || amount !== 'all' || method !== 'all'
+  return { filtered, isFiltered, toolbar }
+}
+
+const shortDate = (value: string) => `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(2, 4)}`
+
 function TransactionTable({
   categories,
   onCancel,
@@ -1090,6 +1247,12 @@ function TransactionTable({
   const { t } = useI18n()
   const categoryById = new Map((categories ?? []).map((category) => [category.id, category.name]))
   const paymentMethodByValue = new Map(methodOptions.map((method) => [method.value, method.label]))
+  const isExpense = type === 'expense'
+  const canCancel = (row: FinanceTransactionRow) => row.source_type === 'manual' && row.status !== 'cancelled'
+  const categoryName = (row: FinanceTransactionRow) =>
+    row.category_id ? t(categoryById.get(row.category_id) ?? '—') : null
+  const methodName = (row: FinanceTransactionRow) =>
+    row.payment_method ? t(paymentMethodByValue.get(row.payment_method) ?? row.payment_method) : null
 
   if (!rows?.length) {
     return (
@@ -1101,88 +1264,106 @@ function TransactionTable({
     )
   }
 
-  return (
-    <div className="overflow-hidden rounded-md border border-slate-200 bg-white">
-      <div className="divide-y divide-slate-100 lg:hidden">
-        {rows.map((row) => (
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-3" key={row.id}>
-            <div className="min-w-0">
-              <p className="truncate font-medium text-slate-950">{row.title}</p>
-              <p className="mt-1 text-xs text-slate-500">{row.paid_date ?? row.accrual_date}</p>
-            </div>
-            <p className="whitespace-nowrap text-sm font-semibold text-slate-950">{money(row.amount)}</p>
-            {type === 'expense' ? (
-              <div className="flex shrink-0 gap-1">
-                <Button
-                  aria-label={t("ui.otkryt_1259571")}
-                  className="min-h-9 px-2"
-                  onClick={() => onOpen?.(row)}
-                  type="button"
-                  variant="secondary"
-                >
-                  <Eye className="size-4" />
-                </Button>
-                {row.source_type === 'manual' && row.status !== 'cancelled' ? (
-                  <Button
-                    aria-label={t("ui.udalit_86ea33a")}
-                    className="min-h-9 px-2"
-                    onClick={() => onCancel?.(row)}
-                    type="button"
-                    variant="danger"
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
+  const deleteButton = (row: FinanceTransactionRow) => (
+    <button
+      aria-label={t("ui.udalit_86ea33a")}
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700"
+      onClick={(event) => {
+        event.stopPropagation()
+        onCancel?.(row)
+      }}
+      title={t("ui.udalit_86ea33a")}
+      type="button"
+    >
+      <Trash2 aria-hidden="true" className="size-4" />
+    </button>
+  )
 
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+  return (
+    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <ul className="divide-y divide-slate-200 lg:hidden">
+        {rows.map((row) => {
+          const category = categoryName(row)
+          const method = methodName(row)
+          return (
+            <li className="flex items-center gap-2 px-3 py-2.5" key={row.id}>
+              <button
+                className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-left disabled:cursor-default"
+                disabled={!isExpense}
+                onClick={() => onOpen?.(row)}
+                type="button"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate !text-[15px] font-medium text-slate-950">{row.title}</span>
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 !text-xs text-slate-500">
+                    <span className="shrink-0 tabular-nums">{shortDate(transactionDate(row))}</span>
+                    {category ? <span className="truncate">· {category}</span> : null}
+                    {method ? <span className="shrink-0">· {method}</span> : null}
+                  </span>
+                </span>
+                <span className="whitespace-nowrap !text-[15px] font-semibold tabular-nums text-slate-950">{money(row.amount)}</span>
+              </button>
+              {isExpense && canCancel(row) ? deleteButton(row) : isExpense ? <span className="size-8 shrink-0" /> : null}
+            </li>
+          )
+        })}
+      </ul>
+
+      <div className="hidden lg:block">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="whitespace-nowrap border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-4 py-3">Дата оплаты</th>
-              <th className="px-4 py-3">Название</th>
-              <th className="px-4 py-3">Категория</th>
-              <th className="px-4 py-3">Метод оплаты</th>
-              <th className="px-4 py-3 text-right">Сумма</th>
-              {type === 'expense' ? <th className="px-4 py-3 text-right">Действия</th> : null}
+              <th className="w-24 px-4 py-2.5"><span className="block truncate">Дата оплаты</span></th>
+              <th className="px-4 py-2.5">Название</th>
+              <th className="w-[24%] px-4 py-2.5">Категория</th>
+              <th className="w-32 px-4 py-2.5"><span className="block truncate">Метод оплаты</span></th>
+              <th className="w-32 px-4 py-2.5 text-right">Сумма</th>
+              {isExpense ? <th className="w-24 px-4 py-2.5"><span className="sr-only">Действия</span></th> : null}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-600">{row.paid_date ?? row.accrual_date}</td>
-                <td className="px-4 py-3">
-                  <p className="font-medium text-slate-950">{row.title}</p>
-                </td>
-                <td className="px-4 py-3 text-slate-600">
-                  {row.category_id ? t(categoryById.get(row.category_id) ?? '—') : '—'}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                  {row.payment_method ? paymentMethodByValue.get(row.payment_method) ?? row.payment_method : '—'}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-medium">
-                  {money(row.amount)}
-                </td>
-                {type === 'expense' ? (
-                  <td className="whitespace-nowrap px-4 py-3">
-                    <div className="flex justify-end gap-2">
-                      <Button aria-label={t("ui.otkryt_1259571")} className="min-h-9 px-2" onClick={() => onOpen?.(row)} type="button" variant="secondary">
-                        <Eye className="size-4" />
-                      </Button>
-                      {row.source_type === 'manual' && row.status !== 'cancelled' ? (
-                        <Button aria-label={t("ui.udalit_86ea33a")} className="min-h-9 px-2" onClick={() => onCancel?.(row)} type="button" variant="danger">
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : null}
-                    </div>
+          <tbody className="divide-y divide-slate-200">
+            {rows.map((row) => {
+              const category = categoryName(row)
+              const method = methodName(row)
+              return (
+                <tr
+                  className={cn('transition-colors', isExpense && 'cursor-pointer hover:bg-slate-50')}
+                  key={row.id}
+                  onClick={isExpense ? () => onOpen?.(row) : undefined}
+                >
+                  <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-slate-500">{shortDate(transactionDate(row))}</td>
+                  <td className="px-4 py-2.5">
+                    <p className="truncate font-medium text-slate-950" title={row.title}>{row.title}</p>
                   </td>
-                ) : null}
-              </tr>
-            ))}
+                  <td className="px-4 py-2.5">
+                    {category ? (
+                      <span className="inline-block max-w-full truncate rounded-md bg-slate-100 px-2 py-0.5 align-middle text-xs font-medium text-slate-700" title={category}>{category}</span>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
+                  <td className="truncate px-4 py-2.5 text-slate-600">{method ?? <span className="text-slate-400">—</span>}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-slate-950">{money(row.amount)}</td>
+                  {isExpense ? (
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          aria-label={t("ui.otkryt_1259571")}
+                          className="inline-flex size-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onOpen?.(row)
+                          }}
+                          title={t("ui.otkryt_1259571")}
+                          type="button"
+                        >
+                          <Eye aria-hidden="true" className="size-4" />
+                        </button>
+                        {canCancel(row) ? deleteButton(row) : <span className="size-8" />}
+                      </div>
+                    </td>
+                  ) : null}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -1608,10 +1789,11 @@ export function AdminFinanceIncomePage() {
   const selectedPeriodTransactions = selectedPeriod
     ? visibleTransactions.filter((row) => belongsToPeriod(row, selectedPeriod))
     : []
+  const incomeFilters = useTransactionFilters(currentTransactions, categories.data)
 
   return (
     <section className="grid gap-5">
-      <PageHeader
+      <PageHeader back="/admin/finance"
         action={(
           <Button onClick={() => setIsCreateOpen(true)} type="button">
             <Plus className="size-4" />
@@ -1629,10 +1811,16 @@ export function AdminFinanceIncomePage() {
             <p className="text-sm text-slate-600">{t('Доходы отображаются подробно, пока финансовый период не закрыт.')}</p>
           </div>
           <p className="text-sm font-semibold text-slate-900">
-            {t('Общий доход')}: {money(currentTransactions.reduce((sum, row) => sum + row.amount, 0))}
+            {t('Общий доход')}: {money(incomeFilters.filtered.reduce((sum, row) => sum + row.amount, 0))}
+            {incomeFilters.isFiltered ? <span className="ml-2 font-normal text-slate-500">({t('finance.filteredCount', { count: incomeFilters.filtered.length })})</span> : null}
           </p>
         </div>
-        <TransactionTable categories={categories.data} rows={currentTransactions} type="income" />
+        {incomeFilters.toolbar}
+        {transactions.isLoading ? <SkeletonList rows={6} /> : incomeFilters.isFiltered && !incomeFilters.filtered.length ? (
+          <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-600">{t('finance.noMatches')}</p>
+        ) : (
+          <TransactionTable categories={categories.data} rows={incomeFilters.filtered} type="income" />
+        )}
       </section>
 
       {closedPeriods.length ? (
@@ -1728,6 +1916,8 @@ export function AdminFinanceExpensesPage() {
     ? visibleTransactions.filter((row) => belongsToPeriod(row, selectedPeriod))
     : []
 
+  const expenseFilters = useTransactionFilters(currentTransactions, categories.data)
+
   const openTransaction = (row: FinanceTransactionRow) => {
     setSelectedPeriod(null)
     setSelectedTransaction(row)
@@ -1742,7 +1932,7 @@ export function AdminFinanceExpensesPage() {
 
   return (
     <section className="grid gap-5">
-      <PageHeader
+      <PageHeader back="/admin/finance"
         action={(
           <Button onClick={() => setIsCreateOpen(true)} type="button">
             <Plus className="size-4" />
@@ -1760,16 +1950,22 @@ export function AdminFinanceExpensesPage() {
             <p className="text-sm text-slate-600">{t('Расходы отображаются подробно, пока финансовый период не закрыт.')}</p>
           </div>
           <p className="text-sm font-semibold text-slate-900">
-            {t('Общие траты')}: {money(currentTransactions.reduce((sum, row) => sum + row.amount, 0))}
+            {t('Общие траты')}: {money(expenseFilters.filtered.reduce((sum, row) => sum + row.amount, 0))}
+            {expenseFilters.isFiltered ? <span className="ml-2 font-normal text-slate-500">({t('finance.filteredCount', { count: expenseFilters.filtered.length })})</span> : null}
           </p>
         </div>
-        <TransactionTable
-          categories={categories.data}
-          onCancel={cancelTransaction}
-          onOpen={openTransaction}
-          rows={currentTransactions}
-          type="expense"
-        />
+        {expenseFilters.toolbar}
+        {transactions.isLoading ? <SkeletonList rows={6} /> : expenseFilters.isFiltered && !expenseFilters.filtered.length ? (
+          <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-sm text-slate-600">{t('finance.noMatches')}</p>
+        ) : (
+          <TransactionTable
+            categories={categories.data}
+            onCancel={cancelTransaction}
+            onOpen={openTransaction}
+            rows={expenseFilters.filtered}
+            type="expense"
+          />
+        )}
       </section>
 
       {closedPeriods.length ? (
@@ -1874,7 +2070,7 @@ export function AdminFinanceCashFlowPage() {
   const summary = useFinancePeriodSummary(organizationId, currentCycle.start, currentCycle.toDate)
   return (
     <section className="grid gap-5">
-      <PageHeader description="Движение денег по датам оплаты за текущий финансовый период." title="Cash flow" />
+      <PageHeader back="/admin/finance" description="Движение денег по датам оплаты за текущий финансовый период." title="Cash flow" />
       <StatGrid showCashFlow summary={summary.data} />
     </section>
   )
@@ -1888,7 +2084,7 @@ export function AdminFinanceProfitLossPage() {
   const summary = useFinancePeriodSummary(organizationId, currentCycle.start, currentCycle.toDate)
   return (
     <section className="grid gap-5">
-      <PageHeader description="Доходы минус закупки товаров и остальные расходы организации." title="P&L" />
+      <PageHeader back="/admin/finance" description="Доходы минус закупки товаров и остальные расходы организации." title="P&L" />
       <StatGrid summary={summary.data} />
     </section>
   )
@@ -1920,7 +2116,7 @@ export function AdminFinanceRecurringPage() {
 
   return (
     <section className="grid gap-5">
-      <PageHeader
+      <PageHeader back="/admin/finance"
         action={<Button disabled={mutations.generateDue.isPending} onClick={() => mutations.generateDue.mutate(undefined)} type="button">Сгенерировать</Button>}
         description="Регулярные расходы создают финансовые операции по расписанию."
         title="Регулярные расходы"
@@ -2043,13 +2239,6 @@ export function AdminFinancePeriodsPage() {
       period.status === 'cancelled' && 'bg-slate-100 text-slate-500',
       period.status === 'open' && 'bg-slate-100 text-slate-700',
     )
-  const filterClassName = (filter: typeof periodFilter) =>
-    cn(
-      'min-h-10 rounded-md border px-3 text-sm font-medium transition-colors',
-      periodFilter === filter
-        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-    )
   const periodActions = (period: FinancialPeriodRow) => (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <Link
@@ -2111,7 +2300,7 @@ export function AdminFinancePeriodsPage() {
 
   return (
     <section className="grid gap-5">
-      <PageHeader description={t('finance.periodsOwnerDescription')} title={t("ui.finansovye_periody_32fa387")} />
+      <PageHeader back="/admin/finance" description={t('finance.periodsOwnerDescription')} title={t("ui.finansovye_periody_32fa387")} />
 
       {mutationErrorMessage ? (
         <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -2140,18 +2329,27 @@ export function AdminFinancePeriodsPage() {
       </section>
 
       <section className="grid gap-3 rounded-md border border-slate-200 bg-white p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <h3 className="font-semibold text-slate-950">{t("ui.spisok_periodov_806ed64")}</h3>
             <p className="mt-1 text-sm text-slate-600">
               {t("ui.redaktirovanie_pereschityvaet_period_udalenie_pomech_0c49cda")}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button className={filterClassName('active')} onClick={() => setPeriodFilter('active')} type="button">{t("ui.aktivnye_6009f6c")}</button>
-            <button className={filterClassName('all')} onClick={() => setPeriodFilter('all')} type="button">{t("ui.vse_fd08da7")}</button>
-            <button className={filterClassName('cancelled')} onClick={() => setPeriodFilter('cancelled')} type="button">{t("ui.udalennye_655b54d")}</button>
-          </div>
+          <FilterMenu
+            groups={[{
+              key: 'period',
+              label: t("ui.status_f7f293b"),
+              defaultValue: 'active',
+              value: periodFilter,
+              options: [
+                { value: 'active', label: t("ui.aktivnye_6009f6c") },
+                { value: 'all', label: t("ui.vse_fd08da7") },
+                { value: 'cancelled', label: t("ui.udalennye_655b54d") },
+              ],
+            }]}
+            onApply={(values) => setPeriodFilter(values.period === 'all' || values.period === 'cancelled' ? values.period : 'active')}
+          />
         </div>
 
         <div className="grid gap-2 md:grid-cols-3">
@@ -2164,8 +2362,8 @@ export function AdminFinancePeriodsPage() {
           <SkeletonList rows={4} />
         ) : null}
 
-        <div className="hidden overflow-x-auto rounded-lg border border-slate-200 lg:block">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <div className="hidden overflow-hidden rounded-lg border border-slate-200 2xl:block">
+          <table className="w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-3 py-3 font-medium">{t("ui.period_b2822e2")}</th>
@@ -2191,7 +2389,7 @@ export function AdminFinancePeriodsPage() {
           </table>
         </div>
 
-        <div className="grid gap-2 lg:hidden">
+        <div className="grid gap-2 2xl:hidden">
           {visiblePeriods.map((period) => (
             <article className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4" key={period.id}>
               <div className="flex items-start justify-between gap-3">
@@ -2285,7 +2483,7 @@ export function AdminFinancePeriodDetailPage() {
 
   return (
     <section className="grid gap-5">
-      <PageHeader description="Детальный финансовый период организации." title="Финансовый период" />
+      <PageHeader back="/admin/finance/periods" description="Детальный финансовый период организации." title="Финансовый период" />
       {period.data ? (
         <PeriodComparisonGrid
           currentPeriod={period.data}
@@ -2321,7 +2519,7 @@ export function AdminFinanceSettingsPage() {
 
   return (
     <section className="grid gap-5">
-      <PageHeader
+      <PageHeader back="/admin/finance"
         description={t("ui.rabochie_finansovye_nastroyki_organizatsii_b15930d")}
         title={t("ui.nastroyki_finansov_079ad77")}
       />

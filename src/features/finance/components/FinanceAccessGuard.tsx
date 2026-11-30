@@ -28,10 +28,15 @@ const readStoredUnlock = (key: string | null) => {
 
 export function FinanceAccessGuard() {
   const { currentOrganization, organizationId, user } = useAuth()
+  // Demo accounts explore finance without a PIN (settings explain how it works in a real organization).
+  const isDemoAccount =
+    currentOrganization?.slug === 'demo' && user?.app_metadata.demo_account === true
   const storageKey = useMemo(
     () => organizationId && user?.id ? `freedom.financeUnlock.v1.${organizationId}.${user.id}` : null,
     [organizationId, user?.id],
   )
+
+  if (isDemoAccount) return <Outlet />
 
   return (
     <FinanceAccessGate

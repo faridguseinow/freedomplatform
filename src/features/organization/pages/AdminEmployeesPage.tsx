@@ -1,4 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
+import { BackLink } from '../../../components/ui/BackLink'
+import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,6 +8,7 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   Edit3,
+  Infinity as InfinityIcon,
   KeyRound,
   Loader2,
   Plus,
@@ -56,6 +59,12 @@ const editEmployeeSchema = z.object({
 
 type AddEmployeeValues = z.infer<typeof addEmployeeSchema>
 type EditEmployeeValues = z.infer<typeof editEmployeeSchema>
+/**
+ * Maximum number of active employees for the organization's package. `null` = unlimited.
+ * Packages with limits come later; every organization is unlimited for now.
+ */
+const EMPLOYEE_LIMIT: number | null = null
+
 type EmployeeFilter = 'all' | 'active' | 'inactive'
 
 type EmployeeLockState = {
@@ -490,9 +499,12 @@ export function AdminEmployeesPage() {
     <section className="grid gap-5">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="grid gap-2">
-          <h2 className="text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
-            Сотрудники
-          <HelpLink section="employees" /></h2>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BackLink mobileOnly to="/admin/settings" />
+            <h2 className="min-w-0 text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
+              Сотрудники
+            <HelpLink section="employees" /></h2>
+          </div>
           <p className="max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">
             Управление сотрудниками и их доступом к организации.
           </p>
@@ -506,6 +518,15 @@ export function AdminEmployeesPage() {
             <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1">
               Отключенные: {inactiveCount}
             </span>
+            <span
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800"
+              title={t('employees.limitHint')}
+            >
+              <InfinityIcon aria-hidden="true" className="size-3.5" />
+              {EMPLOYEE_LIMIT === null
+                ? t('employees.limitUnlimited')
+                : t('employees.limitUsed', { used: activeCount, limit: EMPLOYEE_LIMIT })}
+            </span>
           </div>
         </div>
 
@@ -515,42 +536,31 @@ export function AdminEmployeesPage() {
         </Button>
       </header>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[1fr_auto]">
-        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>Поиск</span>
-          <span className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm text-slate-950 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Имя, email, должность или телефон"
-              type="search"
-              value={search}
-            />
-          </span>
+      <div className="flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Поиск</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 pl-10 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Имя, email, должность или телефон"
+            type="search"
+            value={search}
+          />
         </label>
-
-        <div className="grid gap-1.5 text-sm font-medium text-slate-700">
-          <span>Фильтр</span>
-          <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
-            {(['all', 'active', 'inactive'] satisfies EmployeeFilter[]).map((item) => (
-              <button
-                className={cn(
-                  'min-h-9 rounded px-3 text-sm font-medium transition-colors',
-                  filter === item ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600 hover:text-slate-950',
-                )}
-                key={item}
-                onClick={() => setFilter(item)}
-                type="button"
-              >
-                {filterLabels[item]}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FilterMenu
+          groups={[{
+            key: 'status',
+            label: 'Статус',
+            defaultValue: 'active',
+            value: filter,
+            options: (['all', 'active', 'inactive'] satisfies EmployeeFilter[]).map((item) => ({
+              value: item,
+              label: filterLabels[item],
+            })),
+          }]}
+          onApply={(values) => setFilter((values.status ?? 'active') as EmployeeFilter)}
+        />
       </div>
 
       {employeesQuery.isLoading ? (
@@ -580,152 +590,84 @@ export function AdminEmployeesPage() {
       ) : null}
 
       {visibleEmployees.length ? (
-        <>
-          <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm md:block">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Сотрудник</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Должность</th>
-                  <th className="px-4 py-3">Телефон</th>
-                  <th className="px-4 py-3">Статус</th>
-                  <th className="px-4 py-3">PIN</th>
-                  <th className="px-4 py-3">Дата</th>
-                  <th className="px-4 py-3 text-right">Действия</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleEmployees.map((employee) => (
-                  <tr className="border-t border-slate-100" key={employee.id}>
-                    <td className="px-4 py-3">
-                      <button
-                        className="flex min-w-0 items-center gap-3 text-left"
-                        onClick={() => openEditModal(employee)}
-                        type="button"
-                      >
-                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-cyan-50 text-sm font-semibold text-cyan-700">
-                          {getInitial(employee.profile)}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium text-slate-950">
-                            {getDisplayName(employee)}
-                          </span>
-                          <span className="block truncate text-xs text-slate-500">
-                            {employee.profile?.preferred_locale ?? 'ru'}
-                          </span>
-                        </span>
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{employee.profile?.email ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-700">{employee.job_title ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-700">{employee.phone ?? '-'}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          'rounded-md px-2 py-1 text-xs font-medium',
-                          employee.is_active
-                            ? 'bg-emerald-50 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600',
-                        )}
-                      >
-                        {employee.is_active ? 'Активен' : 'Отключен'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {lockStateByMembershipId.get(employee.id)?.has_pending_pin_change ? (
-                        <span className="rounded-md bg-orange-50 px-2 py-1 text-xs font-medium text-orange-800">
-                          Заявка
-                        </span>
-                      ) : lockStateByMembershipId.get(employee.id)?.has_pin ? (
-                        <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
-                          Задан
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
-                          Не задан
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{formatDate(employee.created_at)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <Button onClick={() => openEditModal(employee)} type="button" variant="secondary">
-                          <Edit3 aria-hidden="true" className="size-4" />
-                          Открыть
-                        </Button>
-                        <Button
-                          disabled={setActiveMutation.isPending}
-                          onClick={() =>
-                            setActiveMutation.mutate({
-                              employee,
-                              isActive: !employee.is_active,
-                            })
-                          }
-                          type="button"
-                          variant={employee.is_active ? 'danger' : 'secondary'}
-                        >
-                          {employee.is_active ? (
-                            <UserMinus aria-hidden="true" className="size-4" />
-                          ) : (
-                            <CheckCircle2 aria-hidden="true" className="size-4" />
-                          )}
-                          {employee.is_active ? 'Отключить' : 'Восстановить'}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="grid gap-3 md:hidden">
-            {visibleEmployees.map((employee) => (
-              <article
-                className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+        <ul className="grid gap-2">
+          {visibleEmployees.map((employee) => {
+            const lockState = lockStateByMembershipId.get(employee.id)
+            const pinBadge = lockState?.has_pending_pin_change
+              ? { className: 'bg-amber-50 text-amber-800', label: 'Заявка' }
+              : lockState?.has_pin
+                ? { className: 'bg-emerald-50 text-emerald-800', label: 'Задан' }
+                : { className: 'bg-slate-100 text-slate-600', label: 'Не задан' }
+            const contact = [employee.profile?.email, employee.phone].filter(Boolean).join(' · ')
+            return (
+              <li
+                className={cn(
+                  'flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition-colors hover:border-emerald-200',
+                  !employee.is_active && 'opacity-70',
+                )}
                 key={employee.id}
               >
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-md bg-cyan-50 text-base font-semibold text-cyan-700">
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  onClick={() => openEditModal(employee)}
+                  type="button"
+                >
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-cyan-50 !text-base font-semibold text-cyan-700">
                     {getInitial(employee.profile)}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-base font-semibold text-slate-950">
-                      {getDisplayName(employee)}
-                    </h3>
-                    <p className="truncate text-sm text-slate-600">{employee.profile?.email ?? '-'}</p>
-                    <p className="mt-1 truncate text-sm text-slate-700">
-                      {employee.job_title || 'Должность не указана'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      PIN:{' '}
-                      {lockStateByMembershipId.get(employee.id)?.has_pending_pin_change
-                        ? 'ожидает одобрения'
-                        : lockStateByMembershipId.get(employee.id)?.has_pin
-                          ? 'задан'
-                          : 'не задан'}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-md px-2 py-1 text-xs font-medium',
-                      employee.is_active
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600',
-                    )}
-                  >
-                    {employee.is_active ? 'Активен' : 'Отключен'}
+                  <span className="grid min-w-0 flex-1 gap-0.5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:items-center lg:gap-4">
+                    <span className="min-w-0">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate !text-[15px] font-semibold text-slate-950">{getDisplayName(employee)}</span>
+                        {employee.job_title ? (
+                          <span className="hidden shrink-0 rounded bg-slate-100 px-1.5 py-0.5 !text-[11px] font-medium text-slate-600 sm:inline">{employee.job_title}</span>
+                        ) : null}
+                      </span>
+                      <span className="block truncate !text-xs text-slate-500">{contact || '-'}</span>
+                    </span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 !text-[11px]">
+                      <span className={cn('rounded px-1.5 py-0.5 font-medium', employee.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600')}>
+                        {employee.is_active ? 'Активен' : 'Отключен'}
+                      </span>
+                      <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium', pinBadge.className)}>
+                        <KeyRound aria-hidden="true" className="size-3" />
+                        <span>PIN</span>
+                        <span>{pinBadge.label}</span>
+                      </span>
+                    </span>
+                    <span className="hidden whitespace-nowrap !text-xs tabular-nums text-slate-500 lg:block">{formatDate(employee.created_at)}</span>
                   </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    aria-label="Открыть"
+                    className="inline-flex size-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                    onClick={() => openEditModal(employee)}
+                    title="Открыть"
+                    type="button"
+                  >
+                    <Edit3 aria-hidden="true" className="size-4" />
+                  </button>
+                  <button
+                    aria-label={employee.is_active ? 'Отключить' : 'Восстановить'}
+                    className={cn(
+                      'hidden size-9 items-center justify-center rounded-md transition-colors disabled:opacity-50 sm:inline-flex',
+                      employee.is_active ? 'text-red-700 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50',
+                    )}
+                    disabled={setActiveMutation.isPending}
+                    onClick={() => setActiveMutation.mutate({ employee, isActive: !employee.is_active })}
+                    title={employee.is_active ? 'Отключить' : 'Восстановить'}
+                    type="button"
+                  >
+                    {employee.is_active
+                      ? <UserMinus aria-hidden="true" className="size-4" />
+                      : <CheckCircle2 aria-hidden="true" className="size-4" />}
+                  </button>
                 </div>
-                <Button className="w-full" onClick={() => openEditModal(employee)} type="button" variant="secondary">
-                  <Edit3 aria-hidden="true" className="size-4" />
-                  Открыть
-                </Button>
-              </article>
-            ))}
-          </div>
-        </>
+              </li>
+            )
+          })}
+        </ul>
       ) : null}
 
       {isAddOpen ? (
