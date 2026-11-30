@@ -1318,5 +1318,18 @@
   "dashboard.noOpenShift": "Hazırda açıq növbə yoxdur",
   "inventory.keepEditing": "Davam et",
   "inventory.modeExisting": "Siyahıdan",
-  "inventory.modeNew": "Yeni məhsul"
+  "inventory.modeNew": "Yeni məhsul",
+  "platformProfile.title": "Profil",
+  "platformProfile.description": "Adınız menyuda və fəaliyyət jurnalında görünür.",
+  "platformProfile.fullName": "Ad və soyad",
+  "platformProfile.fullNameHint": "Bütün dillərdə yazdığınız kimi göstərilir.",
+  "platformProfile.nameTooShort": "Ən azı 2 simvol yazın.",
+  "platformProfile.save": "Yadda saxla",
+  "platformProfile.saved": "Yadda saxlanıldı",
+  "platformUsers.title": "Platforma istifadəçiləri",
+  "platformUsers.description": "Platforma panelinə daxil ola bilən şəxslər.",
+  "platformUsers.you": "Siz",
+  "platformUsers.mainOwner": "Əsas sahib",
+  "platformUsers.owner": "Sahib",
+  "platformUsers.hint": "Hələlik yeni platforma istifadəçisi əlavə etmək mümkün deyil — lazım olduqda bu funksiya əlavə ediləcək."
 }

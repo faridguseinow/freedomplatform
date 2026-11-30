@@ -1318,5 +1318,18 @@
   "dashboard.noOpenShift": "Сейчас нет открытой смены",
   "inventory.keepEditing": "Продолжить",
   "inventory.modeExisting": "Из списка",
-  "inventory.modeNew": "Новый товар"
+  "inventory.modeNew": "Новый товар",
+  "platformProfile.title": "Профиль",
+  "platformProfile.description": "Ваше имя видно в меню и в журнале действий.",
+  "platformProfile.fullName": "Имя и фамилия",
+  "platformProfile.fullNameHint": "Показывается одинаково на всех языках.",
+  "platformProfile.nameTooShort": "Введите хотя бы 2 символа.",
+  "platformProfile.save": "Сохранить",
+  "platformProfile.saved": "Сохранено",
+  "platformUsers.title": "Пользователи платформы",
+  "platformUsers.description": "Кто может входить в панель самой платформы.",
+  "platformUsers.you": "Вы",
+  "platformUsers.mainOwner": "Главный владелец",
+  "platformUsers.owner": "Владелец",
+  "platformUsers.hint": "Пока добавить нового пользователя платформы нельзя — функцию добавим, когда понадобится."
 }

@@ -11,6 +11,8 @@ type TranslationOptions = Record<string, unknown>
 
 const sources: Record<string, string> = { ...sourceMap, ...manualSourceMap }
 const ignoredTags = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE'])
+// The content of these is user text and is never translated, but their placeholder/title still are.
+const attributeOnlyTags = new Set(['TEXTAREA'])
 const translatableAttributes = ['aria-label', 'placeholder', 'title', 'alt'] as const
 const originalText = new WeakMap<Text, string>()
 const renderedText = new WeakMap<Text, string>()
@@ -82,15 +84,18 @@ function translateElementAttributes(element: Element, language: SystemLanguage) 
 export function translateDom(root: ParentNode = document.body, language = getStoredSystemLanguage()) {
   if (!hasDom()) return
   if (root instanceof Element) {
-    if (ignoredTags.has(root.tagName)) return
+    if (ignoredTags.has(root.tagName)) {
+      if (attributeOnlyTags.has(root.tagName)) translateElementAttributes(root, language)
+      return
+    }
     translateElementAttributes(root, language)
   }
 
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode(node) {
-      return node instanceof Element && ignoredTags.has(node.tagName)
-        ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT
+      if (!(node instanceof Element) || !ignoredTags.has(node.tagName)) return NodeFilter.FILTER_ACCEPT
+      if (attributeOnlyTags.has(node.tagName)) translateElementAttributes(node, language)
+      return NodeFilter.FILTER_REJECT
     },
   })
 

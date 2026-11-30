@@ -266,7 +266,22 @@ export function useEmployeeOrderMutations(organizationId: string | null) {
     previousItems: EmployeeOrderItemRow[] | undefined
     previousWorkspace: unknown
     tempId: string
+    /** Set when the tap was added to an existing row (the server merges products and services). */
+    mergedIntoRowId: string | null
   } | null
+
+  // The server adds a repeated product/service to the existing active row of the order
+  // (combos always get their own row), so the screen must merge the same way: otherwise
+  // fast taps first show separate rows that jump together after the server answers.
+  const findMergeTarget = (items: EmployeeOrderItemRow[] | undefined, preview: OrderItemPreview) => {
+    if (preview.itemType === 'combo') return null
+    return (items ?? [])
+      .filter((row) =>
+        row.status === 'active'
+        && row.item_type === preview.itemType
+        && (preview.itemType === 'product' ? row.product_id === preview.id : row.service_id === preview.id))
+      .sort((left, right) => left.added_at.localeCompare(right.added_at))[0] ?? null
+  }
 
   const addOptimisticItem = async (
     orderId: string,
@@ -285,6 +300,7 @@ export function useEmployeeOrderMutations(organizationId: string | null) {
     const now = new Date().toISOString()
     const tempId = `${OPTIMISTIC_ITEM_PREFIX}${crypto.randomUUID()}`
     const lineTotal = (preview.unitPrice ?? 0) * quantity
+    const mergeTarget = findMergeTarget(previousItems, preview)
     const tempItem: EmployeeOrderItemRow = {
       id: tempId,
       organization_id: organizationId ?? '',
@@ -312,7 +328,19 @@ export function useEmployeeOrderMutations(organizationId: string | null) {
       paid_amount: 0,
     }
 
-    queryClient.setQueryData<EmployeeOrderItemRow[]>(itemsKey, (current) => [...(current ?? []), tempItem])
+    queryClient.setQueryData<EmployeeOrderItemRow[]>(itemsKey, (current) => {
+      if (!mergeTarget) return [...(current ?? []), tempItem]
+      return (current ?? []).map((row) => {
+        if (row.id !== mergeTarget.id) return row
+        const nextQuantity = Number(row.quantity) + quantity
+        return {
+          ...row,
+          quantity: nextQuantity,
+          total_price: Number(row.unit_price ?? 0) * nextQuantity,
+          updated_at: now,
+        }
+      })
+    })
     queryClient.setQueryData(workspaceKey, (current: unknown) => {
       if (!current || typeof current !== 'object') return current
       const data = current as { orders?: EmployeeOrderRow[]; places?: EmployeeWorkspacePlaceRow[] }
@@ -333,30 +361,48 @@ export function useEmployeeOrderMutations(organizationId: string | null) {
             ? {
                 ...place,
                 active_order_total: (place.active_order_total ?? 0) + lineTotal,
-                active_order_item_count: (place.active_order_item_count ?? 0) + 1,
+                active_order_item_count: (place.active_order_item_count ?? 0) + (mergeTarget ? 0 : 1),
               }
             : place,
         ),
       }
     })
 
-    return { itemsKey, workspaceKey, previousItems, previousWorkspace, tempId }
+    return { itemsKey, workspaceKey, previousItems, previousWorkspace, tempId, mergedIntoRowId: mergeTarget?.id ?? null }
   }
 
   const rollbackOptimisticItem = (context: OptimisticContext | undefined) => {
     if (!context) return
+    // A tap merged into an existing row: restoring the old snapshot would also undo other
+    // taps still in flight, so the failed one is corrected by the server refetch instead.
+    if (context.mergedIntoRowId) return
     queryClient.setQueryData(context.itemsKey, context.previousItems)
     queryClient.setQueryData(context.workspaceKey, context.previousWorkspace)
   }
 
   const confirmOptimisticItem = (item: OrderItemRow, context: OptimisticContext | undefined) => {
     if (context) {
-      renderKeyByItemId.set(item.id, context.tempId)
-      queryClient.setQueryData<EmployeeOrderItemRow[]>(context.itemsKey, (current) =>
-        current?.map((row) =>
-          row.id === context.tempId ? { ...(item as unknown as EmployeeOrderItemRow), paid_quantity: 0, paid_amount: 0 } : row,
-        ),
-      )
+      const serverRow = item as unknown as EmployeeOrderItemRow
+      queryClient.setQueryData<EmployeeOrderItemRow[]>(context.itemsKey, (current) => {
+        if (!current) return current
+        const tempRow = current.find((row) => row.id === context.tempId)
+        const sameRow = current.find((row) => row.id === serverRow.id)
+        const localRow = sameRow ?? tempRow
+        if (!localRow) return current
+        // Keep the larger quantity: later taps on this row may still be on their way.
+        const quantity = Math.max(Number(serverRow.quantity), Number(localRow.quantity))
+        const merged: EmployeeOrderItemRow = {
+          ...serverRow,
+          quantity,
+          total_price: Number(serverRow.unit_price ?? 0) * quantity,
+          paid_quantity: localRow.paid_quantity ?? 0,
+          paid_amount: localRow.paid_amount ?? 0,
+        }
+        if (!sameRow && tempRow) renderKeyByItemId.set(serverRow.id, context.tempId)
+        return current
+          .filter((row) => !(sameRow && row.id === context.tempId))
+          .map((row) => (row.id === localRow.id ? merged : row))
+      })
     }
     // Сверка с сервером в фоне: кнопка не ждёт перезагрузки списков.
     void invalidate(item.order_id)

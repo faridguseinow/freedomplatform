@@ -1,4 +1,4 @@
-import { Building2, CheckCircle2, Clock3, Coins, Languages, Palette } from 'lucide-react'
+import { Building2, CheckCircle2, Clock3, Coins, Languages, Palette, UserRound, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import { AccentColorPicker } from '../../../components/common/AccentColorPicker'
@@ -15,6 +15,7 @@ import {
   savePlatformPreferences,
   type PlatformPreferences,
 } from '../platformPreferences'
+import { PlatformProfileForm, PlatformUsersList } from '../components/PlatformProfileSettings'
 
 type SettingsSectionProps = {
   children: React.ReactNode
@@ -73,6 +74,22 @@ export function PlatformSettingsPage() {
       </header>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
+        <SettingsSection
+          description={t('platformProfile.description')}
+          icon={UserRound}
+          title={t('platformProfile.title')}
+        >
+          <PlatformProfileForm />
+        </SettingsSection>
+
+        <SettingsSection
+          description={t('platformUsers.description')}
+          icon={UsersRound}
+          title={t('platformUsers.title')}
+        >
+          <PlatformUsersList />
+        </SettingsSection>
+
         <SettingsSection
           description={t('platformSettings.personalizationDescription')}
           icon={Palette}

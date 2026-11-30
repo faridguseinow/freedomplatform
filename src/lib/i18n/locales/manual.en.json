@@ -934,5 +934,18 @@
   "dashboard.noOpenShift": "No shift is open right now",
   "inventory.keepEditing": "Keep editing",
   "inventory.modeExisting": "From list",
-  "inventory.modeNew": "New product"
+  "inventory.modeNew": "New product",
+  "platformProfile.title": "Profile",
+  "platformProfile.description": "Your name is shown in the menu and in the activity log.",
+  "platformProfile.fullName": "Full name",
+  "platformProfile.fullNameHint": "Shown the same way in every language.",
+  "platformProfile.nameTooShort": "Enter at least 2 characters.",
+  "platformProfile.save": "Save",
+  "platformProfile.saved": "Saved",
+  "platformUsers.title": "Platform users",
+  "platformUsers.description": "People who can sign in to the platform panel.",
+  "platformUsers.you": "You",
+  "platformUsers.mainOwner": "Main owner",
+  "platformUsers.owner": "Owner",
+  "platformUsers.hint": "Adding new platform users isn't available yet — it will be added when needed."
 }

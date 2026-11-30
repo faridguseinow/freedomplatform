@@ -115,8 +115,9 @@ export const WorkspacePlaceCard = memo(function WorkspacePlaceCard({
               {hasActiveSession ? formatTimedSessionElapsed(place, nowMs) : formatElapsed(occupancyStartedAt, nowMs)}
               {place.active_session_paused_at ? ` · ${t('session.pausedShort')}` : null}
             </span>
-          ) : (
-            <span>{isTable ? 'Стол' : place.has_timer ? 'Сессия не начата' : 'Без таймера'}</span>
+          ) : isTable ? null : (
+            // A free table needs no label here: its type is already shown by the icon.
+            <span>{place.has_timer ? 'Сессия не начата' : 'Без таймера'}</span>
           )}
           <span>
             {hasActiveOrder
