@@ -52,6 +52,18 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const locales = new Set(['az', 'ru', 'en'])
 
+// Уровень входа из JWT: 'aal2' — человек подтвердил вход кодом из приложения-аутентификатора.
+const readAal = (accessToken: string) => {
+  try {
+    const [, payload] = accessToken.split('.')
+    const normalized = (payload ?? '').replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')))
+    return typeof claims.aal === 'string' ? claims.aal : 'aal1'
+  } catch {
+    return 'aal1'
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders(request) })
@@ -124,11 +136,18 @@ Deno.serve(async (request) => {
 
   const { data: organization } = await supabaseAdmin
     .from('organizations')
-    .select('id,name,slug,status')
+    .select('id,name,slug,status,mfa_required')
     .eq('id', organizationId)
     .maybeSingle()
   if (!organization || organization.status === 'archived') {
     return json(request, { error: 'Organization does not exist or is archived.' }, 404)
+  }
+
+  // Владелец платформы — всегда, админ клуба — если клуб требует аутентификатор:
+  // приглашать можно только после входа с кодом из приложения (aal2).
+  const needsAuthenticator = platformRole?.role === 'platform_owner' || organization.mfa_required === true
+  if (needsAuthenticator && readAal(accessToken) !== 'aal2') {
+    return json(request, { error: 'Sign in with your authenticator app first.' }, 403)
   }
   // The public demo must never send real emails.
   if (organization.slug === 'demo') {

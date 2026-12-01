@@ -43,6 +43,18 @@ const corsHeaders = (request: Request) => ({
 const json = (request: Request, body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders(request) })
 
+// Уровень входа из JWT: 'aal2' — человек подтвердил вход кодом из приложения-аутентификатора.
+const readAal = (accessToken: string) => {
+  try {
+    const [, payload] = accessToken.split('.')
+    const normalized = (payload ?? '').replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')))
+    return typeof claims.aal === 'string' ? claims.aal : 'aal1'
+  } catch {
+    return 'aal1'
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders(request) })
@@ -75,6 +87,10 @@ Deno.serve(async (request) => {
 
   if (roleError || platformRole?.role !== 'platform_owner') {
     return json(request, { error: 'Only the platform owner can change user passwords.' }, 403)
+  }
+  // Права владельца действуют только после входа с аутентификатором.
+  if (readAal(accessToken) !== 'aal2') {
+    return json(request, { error: 'Sign in with your authenticator app first.' }, 403)
   }
 
   let payload: { target_user_id?: unknown; password?: unknown }

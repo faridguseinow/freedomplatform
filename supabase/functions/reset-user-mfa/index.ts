@@ -110,6 +110,9 @@ Deno.serve(async (request) => {
   }
 
   if (platformRole?.role === 'platform_owner') {
+    if (readAal(accessToken) !== 'aal2') {
+      return json(request, { error: 'Sign in with your authenticator app first.' }, 403)
+    }
     const { data: membership, error: membershipError } = await supabaseAdmin
       .from('organization_memberships')
       .select('id')
