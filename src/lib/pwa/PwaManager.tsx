@@ -126,7 +126,8 @@ export function PwaManager() {
     void applyOrganizationBrand({
       key: `${brandOrganization.id}:${brandOrganization.logo_path ?? ''}:${name}`,
       name,
-      shortName: name.length > 12 ? name.slice(0, 12).trim() : name,
+      // Целиком: телефон сам аккуратно сократит подпись с многоточием.
+      shortName: name,
       description,
       startUrl: scope,
       scope,

@@ -72,14 +72,14 @@ export function isRunningStandalone() {
   )
 }
 
-/** iPhone / iPad в Safari: установка только вручную через «Поделиться». */
+/**
+ * iPhone / iPad в любом браузере (Safari, Chrome, Edge, Firefox — все на движке Safari):
+ * установка только вручную через «Поделиться» → «На экран „Домой“».
+ */
 export function isIosSafari() {
   if (typeof navigator === 'undefined') return false
   const ua = navigator.userAgent
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser/.test(ua)
-  return isIos && isSafari
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 }
 
 /* Пока открыт онбординг (в нём своя кнопка установки), карточку «Установить» не показываем. */

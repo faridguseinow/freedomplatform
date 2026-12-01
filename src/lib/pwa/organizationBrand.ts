@@ -14,6 +14,8 @@
 export const BRAND_CACHE_NAME = 'freedom-platform-brand'
 export const BRAND_STORAGE_KEY = 'freedom-platform:brand'
 export const ORG_MANIFEST_URL = '/pwa/org/manifest.webmanifest'
+/** Название и иконка для iPhone: service worker вписывает их прямо в HTML (Safari не видит изменений из JS). */
+export const ORG_BRAND_JSON_URL = '/pwa/org/brand.json'
 
 const ORG_ICON_URLS = {
   icon192: '/pwa/org/icon-192.png',
@@ -77,6 +79,7 @@ export function clearStoredBrand() {
   } catch {
     // ignore
   }
+  if ('caches' in window) void caches.delete(BRAND_CACHE_NAME).catch(() => undefined)
 }
 
 async function loadLogo(url: string): Promise<ImageBitmap | HTMLImageElement> {
@@ -171,7 +174,7 @@ const isControlledByServiceWorker = () =>
 async function brandCacheIsComplete() {
   if (!('caches' in window)) return false
   const cache = await caches.open(BRAND_CACHE_NAME)
-  const urls = [ORG_MANIFEST_URL, ...Object.values(ORG_ICON_URLS)]
+  const urls = [ORG_MANIFEST_URL, ORG_BRAND_JSON_URL]
   const hits = await Promise.all(urls.map((url) => cache.match(url)))
   return hits.every(Boolean)
 }
@@ -257,6 +260,13 @@ export async function applyOrganizationBrand(input: OrganizationBrandInput): Pro
       const cache = await caches.open(BRAND_CACHE_NAME)
       const headers = (type: string) => ({ 'Content-Type': type, 'Cache-Control': 'no-cache' })
       await Promise.all([
+        cache.put(
+          ORG_BRAND_JSON_URL,
+          new Response(
+            JSON.stringify({ name: input.name, shortName: input.shortName, scope: input.scope, appleIcon }),
+            { headers: headers('application/json') },
+          ),
+        ),
         cache.put(
           ORG_MANIFEST_URL,
           new Response(JSON.stringify(buildManifest(input, iconUrls)), {

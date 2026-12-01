@@ -5,10 +5,59 @@
  * - Страница: сначала сеть (свежая версия), но если сеть медленная или её нет —
  *   через 3 секунды отдаём сохранённую копию, чтобы приложение открывалось сразу.
  */
-const CACHE_NAME = 'freedom-platform-shell-v6'
+const CACHE_NAME = 'freedom-platform-shell-v7'
 // Иконки и манифест клуба (рисует страница из логотипа организации) — переживают обновления.
 const BRAND_CACHE_NAME = 'freedom-platform-brand'
 const BRAND_PATH_PREFIX = '/pwa/org/'
+const BRAND_JSON_URL = '/pwa/org/brand.json'
+const BRAND_MANIFEST_URL = '/pwa/org/manifest.webmanifest'
+
+const readBrand = async () => {
+  try {
+    const cache = await caches.open(BRAND_CACHE_NAME)
+    const response = await cache.match(BRAND_JSON_URL)
+    return response ? await response.json() : null
+  } catch {
+    return null
+  }
+}
+
+const isInBrandScope = (brand, pathname) =>
+  Boolean(brand?.name) &&
+  (brand.scope === '/' || pathname === brand.scope || pathname.startsWith(`${brand.scope}/`))
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
+
+/*
+ * iPhone/iPad (Safari) при «На экран „Домой“» берёт название и иконку из исходного HTML и манифеста,
+ * а не из того, что приложение поменяло потом через JS. Поэтому для клуба вписываем его название,
+ * иконку и манифест прямо в страницу, которую отдаёт service worker.
+ */
+const brandHtmlResponse = async (response, pathname) => {
+  if (!response || !response.ok) return response
+  if (!(response.headers.get('content-type') || '').includes('text/html')) return response
+
+  const brand = await readBrand()
+  if (!isInBrandScope(brand, pathname)) return response
+
+  const name = escapeHtml(brand.name)
+  let html = await response.text()
+  html = html
+    .replace(/<title>[^<]*<\/title>/, `<title>${name}</title>`)
+    .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, `$1${name}$2`)
+    .replace(/(<meta name="application-name" content=")[^"]*(")/, `$1${name}$2`)
+    .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${name}$2`)
+    .replace(/(<link rel="manifest" href=")[^"]*(")/, `$1${BRAND_MANIFEST_URL}$2`)
+  if (typeof brand.appleIcon === 'string' && brand.appleIcon.startsWith('data:image/')) {
+    html = html.replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, `$1${brand.appleIcon}$2`)
+  }
+
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  headers.delete('content-encoding')
+  return new Response(html, { status: response.status, statusText: response.statusText, headers })
+}
 const SHELL_URL = '/index.html'
 const APP_SHELL = [
   '/',
@@ -79,9 +128,11 @@ const handleNavigation = (event) => {
     setTimeout(() => cachedShell().then((cached) => cached && resolve(cached)), NAVIGATION_TIMEOUT_MS)
   })
 
-  return Promise.race([network.catch(() => cachedShell().then((cached) => cached ?? Response.error())), timeout]).then(
-    (response) => (response.ok ? response : cachedShell().then((cached) => cached ?? response)),
-  )
+  const pathname = new URL(event.request.url).pathname
+
+  return Promise.race([network.catch(() => cachedShell().then((cached) => cached ?? Response.error())), timeout])
+    .then((response) => (response.ok ? response : cachedShell().then((cached) => cached ?? response)))
+    .then((response) => brandHtmlResponse(response, pathname).catch(() => response))
 }
 
 self.addEventListener('fetch', (event) => {
@@ -102,6 +153,20 @@ self.addEventListener('fetch', (event) => {
         .open(BRAND_CACHE_NAME)
         .then((cache) => cache.match(url.pathname))
         .then((cached) => cached ?? new Response('', { status: 404 })),
+    )
+    return
+  }
+
+  // Стандартный манифест на поддомене клуба — это манифест клуба (если он уже подготовлен).
+  if (url.origin === self.location.origin && url.pathname === '/manifest.webmanifest') {
+    event.respondWith(
+      readBrand().then(async (brand) => {
+        if (brand?.scope === '/') {
+          const cached = await caches.open(BRAND_CACHE_NAME).then((cache) => cache.match(BRAND_MANIFEST_URL))
+          if (cached) return cached
+        }
+        return (await caches.match(request)) ?? fetch(request)
+      }),
     )
     return
   }
