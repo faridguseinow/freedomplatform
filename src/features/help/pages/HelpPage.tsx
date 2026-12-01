@@ -164,7 +164,12 @@ export function HelpPage({ audience }: HelpPageProps) {
         </p>
       ) : null}
 
-      <p className="text-sm text-slate-500">{t('help.contact')}</p>
+      <p className="text-sm text-slate-500">
+        {t('help.contact')}{' '}
+        <a className="font-medium text-emerald-700 underline-offset-2 hover:underline" href="mailto:support@freedomplatform.cc">
+          support@freedomplatform.cc
+        </a>
+      </p>
     </section>
   )
 }

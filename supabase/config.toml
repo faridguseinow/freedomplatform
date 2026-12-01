@@ -411,6 +411,14 @@ verify_jwt = true
 [functions.demo-login]
 verify_jwt = false
 
+# Вызывается Resend (подпись Svix проверяется в коде).
+[functions.resend-webhook]
+verify_jwt = false
+
+# Вызывается Cloudflare Email Worker (общий секрет проверяется в коде).
+[functions.inbound-email]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

@@ -152,6 +152,97 @@ export type ProfileRow = {
   updated_at: string
 }
 
+export type PlatformEmailDirection = 'inbound' | 'outbound'
+
+export type PlatformEmailKind =
+  | 'invite'
+  | 'recovery'
+  | 'confirmation'
+  | 'email_change'
+  | 'magic_link'
+  | 'reauthentication'
+  | 'message'
+  | 'other'
+
+export type PlatformEmailStatus =
+  | 'requested'
+  | 'received'
+  | 'sent'
+  | 'delivered'
+  | 'delivery_delayed'
+  | 'opened'
+  | 'clicked'
+  | 'bounced'
+  | 'complained'
+  | 'failed'
+
+export type PlatformEmailAttachment = {
+  filename: string | null
+  mime_type: string | null
+  size: number | null
+}
+
+export type PlatformEmailEvent = {
+  type: string
+  at: string
+  error?: string
+}
+
+export type PlatformEmailRow = {
+  id: string
+  direction: PlatformEmailDirection
+  kind: PlatformEmailKind
+  status: PlatformEmailStatus
+  provider_id: string | null
+  message_id: string | null
+  from_address: string | null
+  from_name: string | null
+  to_addresses: string[]
+  cc_addresses: string[]
+  reply_to: string | null
+  subject: string | null
+  text_body: string | null
+  html_body: string | null
+  attachments: PlatformEmailAttachment[]
+  events: PlatformEmailEvent[]
+  requested_by: string | null
+  organization_id: string | null
+  error: string | null
+  read_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PlatformEmailListRow = {
+  id: string
+  direction: PlatformEmailDirection
+  kind: PlatformEmailKind
+  status: PlatformEmailStatus
+  from_address: string | null
+  from_name: string | null
+  to_addresses: string[]
+  subject: string | null
+  snippet: string | null
+  has_attachments: boolean
+  requested_by: string | null
+  requested_by_name: string | null
+  requested_by_email: string | null
+  organization_id: string | null
+  organization_name: string | null
+  recipient_name: string | null
+  error: string | null
+  read_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PlatformEmailCountsRow = {
+  inbound_unread: number
+  inbound_total: number
+  outbound_total: number
+  outbound_problems: number
+}
+
 export type OrganizationRow = {
   id: string
   name: string
@@ -1250,6 +1341,7 @@ export type Database = {
         Partial<OrganizationRow> & Pick<OrganizationRow, 'name' | 'slug' | 'created_by'>,
         Partial<Omit<OrganizationRow, 'id' | 'created_by' | 'created_at'>>
       >
+      platform_emails: TableDefinition<PlatformEmailRow>
       platform_user_roles: TableDefinition<
         PlatformUserRoleRow,
         PlatformUserRoleRow,
@@ -1491,6 +1583,26 @@ export type Database = {
       finance_dashboard_summary: { Row: FinanceDashboardSummaryRow; Relationships: [] }
     }
     Functions: {
+      platform_list_emails: {
+        Args: {
+          p_direction?: PlatformEmailDirection | null
+          p_search?: string | null
+          p_limit?: number
+          p_before?: string | null
+        }
+        Returns: PlatformEmailListRow[]
+      }
+      platform_email_counts: {
+        Args: Record<string, never>
+        Returns: PlatformEmailCountsRow[]
+      }
+      platform_mark_email_read: {
+        Args: {
+          p_email_id: string
+          p_read?: boolean
+        }
+        Returns: undefined
+      }
       get_employee_debt_summary: {
         Args: {
           target_organization_id: string

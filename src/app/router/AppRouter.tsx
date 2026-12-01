@@ -214,6 +214,11 @@ const PlatformSettingsPage = lazy(() =>
     default: module.PlatformSettingsPage,
   })),
 )
+const PlatformMailPage = lazy(() =>
+  import('../../features/platform/mail/PlatformMailPage').then((module) => ({
+    default: module.PlatformMailPage,
+  })),
+)
 const EmployeeWorkspacePage = lazy(() =>
   import('../../features/employee/pages/EmployeeWorkspacePage').then((module) => ({
     default: module.EmployeeWorkspacePage,
@@ -259,6 +264,7 @@ const platformRoutes = (path: string) => (
     <Route element={lazyPage(<PlatformOrganizationSetupPage />)} path="organizations/:organizationId/setup" />
     <Route element={lazyPage(<PlatformFinancePage />)} path="finance" />
     <Route element={lazyPage(<PlatformFinanceOrganizationPage />)} path="finance/organizations/:organizationId" />
+    <Route element={lazyPage(<PlatformMailPage />)} path="mail" />
     <Route element={lazyPage(<PlatformSettingsPage />)} path="settings" />
   </Route>
 )

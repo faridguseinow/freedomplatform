@@ -149,6 +149,24 @@ Deno.serve(async (request) => {
     return json(request, { invited: false, user_id: existing.id })
   }
 
+  // Журнал «Почта» владельца платформы: кто пригласил и в какой клуб. Статус доставки
+  // допишет вебхук Resend (resend-webhook), когда письмо уйдёт.
+  const { data: mailLog } = await supabaseAdmin
+    .from('platform_emails')
+    .insert({
+      direction: 'outbound',
+      kind: 'invite',
+      status: 'requested',
+      from_address: 'no-reply@freedomplatform.cc',
+      from_name: 'Freedom Platform',
+      to_addresses: [email],
+      requested_by: caller.id,
+      organization_id: organization.id,
+      events: [{ type: 'invite.requested', at: new Date().toISOString() }],
+    })
+    .select('id')
+    .maybeSingle()
+
   const { data: invited, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
     data: {
       full_name: fullName || null,
@@ -159,6 +177,16 @@ Deno.serve(async (request) => {
   })
 
   if (inviteError || !invited.user) {
+    if (mailLog) {
+      await supabaseAdmin
+        .from('platform_emails')
+        .update({
+          status: 'failed',
+          error: inviteError?.message ?? 'Could not send the invitation.',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', mailLog.id)
+    }
     return json(request, { error: inviteError?.message ?? 'Could not send the invitation.' }, 400)
   }
 

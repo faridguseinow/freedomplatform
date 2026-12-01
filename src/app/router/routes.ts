@@ -9,6 +9,7 @@ import {
   Gift,
   HandCoins,
   LayoutDashboard,
+  Mail,
   MapPin,
   Package,
   ReceiptText,
@@ -45,6 +46,11 @@ export const platformNavItems: NavItem[] = [
     label: 'Финансы',
     path: '/platform/finance',
     icon: Landmark,
+  },
+  {
+    label: 'platformMail.nav',
+    path: '/platform/mail',
+    icon: Mail,
   },
   {
     label: 'Настройки',
