@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { resolveCatalogImageUrl } from '../../features/catalog/catalogImages'
-import { useAuth } from '../../hooks/useAuth'
-import { USER_ROLES } from '../../types/roles'
 import { getCurrentAppHost, getTenantRoutePath } from '../routing/appHost'
 import { applyOrganizationBrand, clearStoredBrand } from './organizationBrand'
+import { useBrandOrganization } from './useBrandOrganization'
 
 const themeColor = '#009454'
 const freedomIcon = '/pwa/icon-512.png'
@@ -36,8 +35,9 @@ function upsertLink(rel: string, href: string, type?: string) {
   if (type) link.type = type
 }
 
+// В приложении клуба — только название клуба (так же подписан значок и окно установленного приложения).
 function getDocumentTitle(name: string) {
-  return name === 'Freedom Platform' ? name : `${name} | Freedom Platform`
+  return name
 }
 
 function applyHeadTags(input: {
@@ -66,20 +66,9 @@ function applyHeadTags(input: {
   upsertMeta('og:image', input.imageHref, 'property')
 }
 
-const firstName = (fullName: string | null | undefined) => fullName?.trim().split(/\s+/)[0] || null
-
 export function PwaManager() {
-  const { currentOrganization, hostOrganization, profile, role, user } = useAuth()
   const [controllerVersion, setControllerVersion] = useState(0)
-
-  // Организация, чьё приложение открыто: на поддомене клуба — всегда этот клуб (даже до входа),
-  // в остальных режимах — клуб текущего владельца/сотрудника.
-  const brandOrganization = useMemo(() => {
-    const host = getCurrentAppHost()
-    if (host.mode === 'platform-admin') return null
-    if (host.mode === 'tenant') return currentOrganization ?? hostOrganization ?? null
-    return role && role !== USER_ROLES.platformOwner ? currentOrganization : null
-  }, [currentOrganization, hostOrganization, role])
+  const brandOrganization = useBrandOrganization()
 
   const organizationLogo = useQuery({
     enabled: Boolean(brandOrganization?.logo_path),
@@ -88,7 +77,6 @@ export function PwaManager() {
     staleTime: 50 * 60 * 1000,
   })
   const logoReady = !brandOrganization?.logo_path || organizationLogo.isFetched
-  const greetingName = user ? firstName(profile?.full_name) : null
 
   // Когда service worker начинает управлять страницей, переносим манифест клуба в его кеш.
   useEffect(() => {
@@ -124,7 +112,7 @@ export function PwaManager() {
     document.title = getDocumentTitle(name)
 
     void applyOrganizationBrand({
-      key: `${brandOrganization.id}:${brandOrganization.logo_path ?? ''}:${name}`,
+      key: `v2:${brandOrganization.id}:${brandOrganization.logo_path ?? ''}:${name}`,
       name,
       // Целиком: телефон сам аккуратно сократит подпись с многоточием.
       shortName: name,
@@ -132,7 +120,9 @@ export function PwaManager() {
       startUrl: scope,
       scope,
       logoUrl: organizationLogo.data ?? null,
-      greetingName,
+      hasLogo: Boolean(brandOrganization.logo_path),
+      // Без имени: в профиле нередко записано не имя человека (например, название клуба).
+      greetingName: null,
     })
       .then((brand) => {
         if (cancelled) {
@@ -155,7 +145,7 @@ export function PwaManager() {
       cancelled = true
       revoke()
     }
-  }, [brandOrganization, controllerVersion, greetingName, logoReady, organizationLogo.data])
+  }, [brandOrganization, controllerVersion, logoReady, organizationLogo.data])
 
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return

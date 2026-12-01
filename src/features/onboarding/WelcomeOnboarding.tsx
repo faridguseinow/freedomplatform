@@ -3,16 +3,11 @@ import {
   ArrowRight,
   CheckCircle2,
   Download,
-  LayoutGrid,
-  ReceiptText,
   Share,
-  Sparkles,
   SquarePlus,
-  TrendingUp,
-  UsersRound,
   X,
 } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { CatalogImage } from '../../components/common/CatalogImage'
 import { Modal, ModalDismiss } from '../../components/ui/Modal'
 import { useAuth } from '../../hooks/useAuth'
@@ -23,6 +18,7 @@ import {
   isRunningStandalone,
   promptInstall,
   setInstallPromptSuppressed,
+  snoozeInstallPrompt,
   subscribeInstallPrompt,
 } from '../../lib/pwa/installPrompt'
 import { cn } from '../../lib/utils/cn'
@@ -48,15 +44,13 @@ function markSeen(key: string) {
   }
 }
 
-const firstName = (fullName: string | null | undefined) => fullName?.trim().split(/\s+/)[0] || null
-
 /**
  * Приветствие владельца при первом входе в панель организации:
  * 1) знакомство с логотипом клуба, 2) что умеет система, 3) установка приложения и старт.
  * Показывается один раз на пользователя и организацию.
  */
 export function WelcomeOnboarding() {
-  const { currentOrganization, profile, role, user } = useAuth()
+  const { currentOrganization, role, user } = useAuth()
 
   const isDemoAccount = currentOrganization?.slug === 'demo' && user?.app_metadata.demo_account === true
   const storageKey =
@@ -86,13 +80,14 @@ export function WelcomeOnboarding() {
 
   const close = () => {
     markSeen(storageKey)
+    // Установку уже предложили на последнем шаге — карточка «Установить» следом не нужна.
+    snoozeInstallPrompt()
     setOpenKey(null)
   }
 
   return (
     <Modal ariaLabel={currentOrganization.name} onClose={close} padding="default">
       <OnboardingPanel
-        greetingName={firstName(profile?.full_name)}
         logoPath={currentOrganization.logo_path}
         organizationName={currentOrganization.name}
       />
@@ -101,11 +96,9 @@ export function WelcomeOnboarding() {
 }
 
 function OnboardingPanel({
-  greetingName,
   logoPath,
   organizationName,
 }: {
-  greetingName: string | null
   logoPath: string | null
   organizationName: string
 }) {
@@ -125,24 +118,20 @@ function OnboardingPanel({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const features: Array<{ icon: ReactNode; title: string; text: string }> = [
+  const features: Array<{ title: string; text: string }> = [
     {
-      icon: <LayoutGrid aria-hidden="true" className="size-5" />,
       title: t('onboarding.featurePlacesTitle'),
       text: t('onboarding.featurePlacesText'),
     },
     {
-      icon: <ReceiptText aria-hidden="true" className="size-5" />,
       title: t('onboarding.featureOrdersTitle'),
       text: t('onboarding.featureOrdersText'),
     },
     {
-      icon: <UsersRound aria-hidden="true" className="size-5" />,
       title: t('onboarding.featureShiftsTitle'),
       text: t('onboarding.featureShiftsText'),
     },
     {
-      icon: <TrendingUp aria-hidden="true" className="size-5" />,
       title: t('onboarding.featureFinanceTitle'),
       text: t('onboarding.featureFinanceText'),
     },
@@ -203,14 +192,9 @@ function OnboardingPanel({
           <div className="m-auto grid w-full max-w-md justify-items-center gap-5 py-6 text-center animate-enter">
             {logo}
             <div className="grid gap-2">
-              <p className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-emerald-700">
-                <Sparkles aria-hidden="true" className="size-4" />
-                {organizationName}
-              </p>
+              <p className="text-sm font-semibold text-emerald-700">{organizationName}</p>
               <h2 className="text-2xl font-semibold leading-tight text-slate-950 sm:text-[28px]">
-                {greetingName
-                  ? t('onboarding.welcomeTitleNamed', { name: greetingName })
-                  : t('onboarding.welcomeTitle')}
+                {t('onboarding.welcomeTitle')}
               </h2>
               <p className="text-base leading-6 text-slate-600">
                 {t('onboarding.welcomeText', { organization: organizationName })}
@@ -230,17 +214,12 @@ function OnboardingPanel({
             <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
               {features.map((feature, index) => (
                 <li
-                  className="flex min-w-0 items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 animate-enter sm:grid sm:content-start sm:gap-2 sm:p-4"
+                  className="grid min-w-0 content-start gap-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 animate-enter"
                   key={feature.title}
                   style={{ animationDelay: `${80 + index * 60}ms` }}
                 >
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                    {feature.icon}
-                  </span>
-                  <div className="grid min-w-0 gap-0.5 sm:gap-1">
-                    <p className="font-semibold leading-5 text-slate-950">{feature.title}</p>
-                    <p className="text-sm leading-5 text-slate-600">{feature.text}</p>
-                  </div>
+                  <p className="font-semibold leading-5 text-slate-950">{feature.title}</p>
+                  <p className="text-sm leading-5 text-slate-600">{feature.text}</p>
                 </li>
               ))}
             </ul>

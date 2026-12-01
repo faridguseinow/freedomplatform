@@ -36,6 +36,8 @@ export type OrganizationBrandInput = {
   startUrl: string
   scope: string
   logoUrl: string | null
+  /** У организации есть логотип (даже если ссылка на него сейчас не получена). */
+  hasLogo: boolean
   greetingName: string | null
 }
 
@@ -56,7 +58,7 @@ export type AppliedBrand = {
   revoke: () => void
 }
 
-function readStoredBrand(): StoredBrand | null {
+export function readStoredBrand(): StoredBrand | null {
   try {
     const raw = window.localStorage.getItem(BRAND_STORAGE_KEY)
     return raw ? (JSON.parse(raw) as StoredBrand) : null
@@ -106,6 +108,36 @@ async function loadLogo(url: string): Promise<ImageBitmap | HTMLImageElement> {
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
   }
+}
+
+/** Цвет краёв логотипа: им заливается фон, чтобы иконка была цельной, без белой рамки. */
+function edgeColor(logo: ImageBitmap | HTMLImageElement) {
+  const sample = 24
+  const canvas = document.createElement('canvas')
+  canvas.width = sample
+  canvas.height = sample
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return BACKGROUND_COLOR
+  context.drawImage(logo, 0, 0, sample, sample)
+  const { data } = context.getImageData(0, 0, sample, sample)
+  let r = 0
+  let g = 0
+  let b = 0
+  let weight = 0
+  for (let y = 0; y < sample; y += 1) {
+    for (let x = 0; x < sample; x += 1) {
+      if (x !== 0 && y !== 0 && x !== sample - 1 && y !== sample - 1) continue
+      const index = (y * sample + x) * 4
+      const alpha = (data[index + 3] ?? 255) / 255
+      // Прозрачные края считаем белыми.
+      r += (data[index] ?? 255) * alpha + 255 * (1 - alpha)
+      g += (data[index + 1] ?? 255) * alpha + 255 * (1 - alpha)
+      b += (data[index + 2] ?? 255) * alpha + 255 * (1 - alpha)
+      weight += 1
+    }
+  }
+  const channel = (value: number) => Math.round(value / weight)
+  return `rgb(${channel(r)}, ${channel(g)}, ${channel(b)})`
 }
 
 function drawIcon(
@@ -194,6 +226,15 @@ export async function applyOrganizationBrand(input: OrganizationBrandInput): Pro
   const stored = readStoredBrand()
   const controlled = isControlledByServiceWorker()
 
+  // Логотип у клуба есть, но сейчас недоступен (нет сети, страница входа до авторизации):
+  // ничего не перезаписываем — остаются ранее нарисованные иконки клуба, а не Freedom.
+  const keepPrevious = async (): Promise<AppliedBrand> => ({
+    manifestHref: controlled && stored && (await brandCacheIsComplete()) ? ORG_MANIFEST_URL : '/manifest.webmanifest',
+    appleIconHref: stored?.appleIcon ?? null,
+    faviconHref: stored?.favicon ?? null,
+    revoke: () => undefined,
+  })
+
   // Иконки уже нарисованы для этого логотипа — только обновляем имя для приветствия.
   if (stored?.key === input.key && (!controlled || (await brandCacheIsComplete()))) {
     if (stored.greetingName !== input.greetingName || stored.scope !== input.scope) {
@@ -209,6 +250,8 @@ export async function applyOrganizationBrand(input: OrganizationBrandInput): Pro
     }
   }
 
+  if (input.hasLogo && !input.logoUrl) return keepPrevious()
+
   let icons: Record<keyof typeof ORG_ICON_URLS, Blob> | null = null
   let splashLogo: string | null = null
   let appleIcon: string | null = null
@@ -217,21 +260,23 @@ export async function applyOrganizationBrand(input: OrganizationBrandInput): Pro
   if (input.logoUrl) {
     try {
       const logo = await loadLogo(input.logoUrl)
+      // Логотип на всю иконку (углы скругляет сам телефон), фон — цвет краёв логотипа.
+      const fill = edgeColor(logo)
       const [icon192, icon512, maskable512, apple180] = await Promise.all([
-        toBlob(drawIcon(logo, 192, 0.8, BACKGROUND_COLOR)),
-        toBlob(drawIcon(logo, 512, 0.8, BACKGROUND_COLOR)),
-        // Android обрезает maskable-иконку кругом/«сквиркой»: логотип внутри безопасной зоны.
-        toBlob(drawIcon(logo, 512, 0.6, BACKGROUND_COLOR)),
-        toBlob(drawIcon(logo, 180, 0.78, BACKGROUND_COLOR)),
+        toBlob(drawIcon(logo, 192, 1, fill)),
+        toBlob(drawIcon(logo, 512, 1, fill)),
+        // Android обрезает maskable-иконку кругом/«сквиркой»: логотип чуть меньше, фон того же цвета.
+        toBlob(drawIcon(logo, 512, 0.8, fill)),
+        toBlob(drawIcon(logo, 180, 1, fill)),
       ])
       icons = { icon192, icon512, maskable512, apple180 }
-      // На белом фоне прозрачность не нужна — JPEG в разы легче, заставка читает его мгновенно.
-      splashLogo = drawIcon(logo, 176, 0.82, BACKGROUND_COLOR).toDataURL('image/jpeg', 0.9)
-      appleIcon = drawIcon(logo, 180, 0.78, BACKGROUND_COLOR).toDataURL('image/jpeg', 0.9)
+      // Фон непрозрачный — JPEG в разы легче, заставка читает его мгновенно.
+      splashLogo = drawIcon(logo, 176, 1, fill).toDataURL('image/jpeg', 0.92)
+      appleIcon = drawIcon(logo, 180, 1, fill).toDataURL('image/jpeg', 0.92)
       favicon = drawIcon(logo, 64, 1, null).toDataURL('image/png')
       if ('close' in logo) logo.close()
     } catch {
-      icons = null
+      return keepPrevious()
     }
   }
 

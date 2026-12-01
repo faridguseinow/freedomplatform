@@ -140,7 +140,7 @@
         }
         var greeting = (greetings[lang] || greetings.az)[part]
         var greetingEl = document.getElementById('splash-greeting')
-        greetingEl.textContent = brand.greetingName ? greeting + ', ' + brand.greetingName : greeting
+        greetingEl.textContent = greeting
         greetingEl.hidden = false
       }
     } catch (e) {}

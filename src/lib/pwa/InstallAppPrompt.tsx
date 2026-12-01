@@ -1,16 +1,21 @@
 import { Download, Share, SquarePlus, X } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { OrganizationLogo } from '../../components/common/OrganizationLogo'
+import { useAuth } from '../../hooks/useAuth'
+import { USER_ROLES } from '../../types/roles'
 import { useI18n } from '../i18n/I18nContext'
 import {
   canPromptInstall,
+  INSTALL_DISMISS_KEY,
   isInstallPromptSuppressed,
   isIosSafari,
   isRunningStandalone,
   promptInstall,
   subscribeInstallPrompt,
 } from './installPrompt'
+import { useBrandOrganization } from './useBrandOrganization'
 
-const DISMISS_KEY = 'freedom-platform:install-dismissed-at'
+const DISMISS_KEY = INSTALL_DISMISS_KEY
 const DISMISS_FOR_MS = 14 * 24 * 60 * 60 * 1000
 const SHOW_DELAY_MS = 3500
 
@@ -32,11 +37,17 @@ function rememberDismiss() {
 }
 
 /**
- * Ненавязчивое предложение установить Freedom Platform как приложение.
+ * Ненавязчивое предложение установить приложение — только в браузере и только пока оно не установлено.
+ * В клубе предлагается приложение клуба (его логотип и название), приложение Freedom Platform —
+ * только владельцу платформы. Закрыли — снова покажем не раньше чем через 14 дней.
  * На телефоне — карточка сверху (внизу живёт мобильная навигация), на планшете и компьютере — справа снизу.
  */
 export function InstallAppPrompt() {
   const { t } = useI18n()
+  const { role } = useAuth()
+  const brandOrganization = useBrandOrganization()
+  const isPlatformOwner = role === USER_ROLES.platformOwner
+  const appName = brandOrganization?.name ?? 'Freedom Platform'
   const canInstall = useSyncExternalStore(subscribeInstallPrompt, canPromptInstall, () => false)
   const suppressed = useSyncExternalStore(subscribeInstallPrompt, isInstallPromptSuppressed, () => false)
   const [ready, setReady] = useState(false)
@@ -49,7 +60,9 @@ export function InstallAppPrompt() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  const visible = ready && !dismissed && !suppressed && !standalone && (canInstall || iosSafari)
+  const hasAudience = Boolean(brandOrganization) || isPlatformOwner
+  const visible =
+    ready && hasAudience && !dismissed && !suppressed && !standalone && (canInstall || iosSafari)
   if (!visible) return null
 
   const close = () => {
@@ -68,18 +81,24 @@ export function InstallAppPrompt() {
       aria-live="polite"
       className="fixed inset-x-4 top-[max(env(safe-area-inset-top),0.75rem)] z-[60] animate-fade-in md:inset-x-auto md:top-auto md:right-6 md:bottom-6 md:w-[380px]"
       role="dialog"
-      aria-label={t('pwa.installTitle')}
+      aria-label={t('pwa.installTitleNamed', { name: appName })}
     >
       <div className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_18px_50px_rgba(15,23,42,0.18)]">
-        <img
-          alt=""
-          className="size-12 shrink-0 rounded-xl border border-slate-100"
-          height={48}
-          src="/pwa/logo-192.png"
-          width={48}
-        />
+        {brandOrganization ? (
+          <OrganizationLogo className="size-12 shrink-0 rounded-xl text-lg" organization={brandOrganization} />
+        ) : (
+          <img
+            alt=""
+            className="size-12 shrink-0 rounded-xl border border-slate-100"
+            height={48}
+            src="/pwa/logo-192.png"
+            width={48}
+          />
+        )}
         <div className="grid min-w-0 flex-1 gap-1">
-          <p className="text-[15px] font-semibold leading-5 text-slate-950">{t('pwa.installTitle')}</p>
+          <p className="text-[15px] font-semibold leading-5 text-slate-950">
+            {t('pwa.installTitleNamed', { name: appName })}
+          </p>
           {canInstall ? (
             <>
               <p className="text-sm leading-5 text-slate-600">{t('pwa.installDescription')}</p>

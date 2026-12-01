@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
-import { CatalogImage } from '../../../components/common/CatalogImage'
+import { OrganizationLogo } from '../../../components/common/OrganizationLogo'
 import { LanguageSwitcher } from '../../../components/common/LanguageSwitcher'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
@@ -41,7 +41,7 @@ function LoginBrand({ organization, showDemoFallback = false }: LoginBrandProps)
   return (
     <div className="flex items-center gap-3">
       {organization?.logo_path ? (
-        <CatalogImage alt={name} className="size-12 rounded-xl" imagePath={organization.logo_path} />
+        <OrganizationLogo className="size-12 rounded-xl" organization={organization} />
       ) : showDemoFallback ? (
         <img
           alt={name}
@@ -49,9 +49,7 @@ function LoginBrand({ organization, showDemoFallback = false }: LoginBrandProps)
           src="/demo-assets/freedom-demo-logo.png"
         />
       ) : organization ? (
-        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-emerald-700 text-lg font-semibold text-white">
-          {name.slice(0, 1).toUpperCase()}
-        </div>
+        <OrganizationLogo className="size-12 rounded-xl text-lg" organization={organization} />
       ) : (
         <img
           alt="Freedom Platform"

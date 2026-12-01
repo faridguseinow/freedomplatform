@@ -1,7 +1,7 @@
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, MailCheck, Send } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CatalogImage } from '../../../components/common/CatalogImage'
+import { OrganizationLogo } from '../../../components/common/OrganizationLogo'
 import { LanguageSwitcher } from '../../../components/common/LanguageSwitcher'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
@@ -23,8 +23,8 @@ function AuthShell({ children }: { children: ReactNode }) {
       <section className="mx-auto grid w-full max-w-md content-center gap-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            {hostOrganization?.logo_path ? (
-              <CatalogImage alt={name} className="size-12 rounded-xl" imagePath={hostOrganization.logo_path} />
+            {hostOrganization ? (
+              <OrganizationLogo className="size-12 rounded-xl text-lg" organization={hostOrganization} />
             ) : (
               <img alt="Freedom Platform" className="size-12 rounded-xl object-cover" src="/pwa/logo-192.png" />
             )}

@@ -91,6 +91,21 @@ export function setInstallPromptSuppressed(value: boolean) {
   notify()
 }
 
+let snoozed = false
+
 export function isInstallPromptSuppressed() {
-  return suppressed
+  return suppressed || snoozed
+}
+
+export const INSTALL_DISMISS_KEY = 'freedom-platform:install-dismissed-at'
+
+/** Установку уже предложили (например, в онбординге) — отдельную карточку не показываем 14 дней. */
+export function snoozeInstallPrompt() {
+  try {
+    window.localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now()))
+  } catch {
+    // ignore
+  }
+  snoozed = true
+  notify()
 }
