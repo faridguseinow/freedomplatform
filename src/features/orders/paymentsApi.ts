@@ -309,7 +309,6 @@ export type PaymentsByPlaceRow = {
   billiard: number
   tables: number
   goods: number
-  other: number
   total: number
 }
 
@@ -416,7 +415,6 @@ async function buildRevenueBreakdown(paymentRows: PaymentRow[]) {
   const result: PaymentsByPlaceRow = {
     billiard: 0,
     goods: 0,
-    other: 0,
     playstation: 0,
     tables: 0,
     total: paymentRows.reduce((sum, payment) => sum + (payment.amount ?? 0), 0),
@@ -436,11 +434,16 @@ async function buildRevenueBreakdown(paymentRows: PaymentRow[]) {
       .filter((payment) => payment.order_id === order.id)
       .reduce((sum, payment) => sum + (payment.amount ?? 0), 0)
 
+    // An order paid without items (or overpaid) goes to its place; without a place it is a sale at the counter.
+    const addUnallocated = (amount: number) => {
+      if (placeType === 'playstation') result.playstation += amount
+      else if (placeType === 'billiard') result.billiard += amount
+      else if (placeType === 'table' || placeType === 'vip_room') result.tables += amount
+      else result.goods += amount
+    }
+
     if (!orderRows.length) {
-      if (placeType === 'playstation') result.playstation += paidAmount
-      else if (placeType === 'billiard') result.billiard += paidAmount
-      else if (placeType === 'table' || placeType === 'vip_room') result.tables += paidAmount
-      else result.other += paidAmount
+      addUnallocated(paidAmount)
       continue
     }
 
@@ -453,18 +456,19 @@ async function buildRevenueBreakdown(paymentRows: PaymentRow[]) {
         : placeType
       allocatedAmount += amount
 
-      if (item.item_type === 'product' || item.item_type === 'service') {
-        result.goods += amount - cost
-      }
+      const isGoods = item.item_type === 'product' || item.item_type === 'service'
+      if (isGoods) result.goods += amount - cost
+
       if (itemPlaceType === 'table' || itemPlaceType === 'vip_room') result.tables += amount
       else if (item.item_type === 'product') continue
       else if (itemPlaceType === 'playstation') result.playstation += amount
       else if (itemPlaceType === 'billiard') result.billiard += amount
-      else result.other += amount
+      // Sold without a place (combos, tips): counted like goods, as profit after cost.
+      else if (!isGoods) result.goods += amount - cost
     }
 
     if (paidAmount > allocatedAmount) {
-      result.other += paidAmount - allocatedAmount
+      addUnallocated(paidAmount - allocatedAmount)
     }
   }
 
@@ -776,7 +780,6 @@ export function useRevenueBreakdownByShiftIds(organizationId: string | null, shi
         return {
           billiard: 0,
           goods: 0,
-          other: 0,
           playstation: 0,
           tables: 0,
           total: 0,

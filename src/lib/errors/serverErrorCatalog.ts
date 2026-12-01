@@ -2,6 +2,10 @@
 /* Ключ перевода лежит в locales/manual.*.json и en.json (serverError.*). */
 
 export const SERVER_ERROR_EXACT: Record<string, string> = {
+  "Invitations are disabled in the demo.": "serverError.inviteDemo",
+  "You cannot invite users to this organization.": "serverError.inviteForbidden",
+  "This account is deactivated.": "serverError.inviteDeactivated",
+  "The redirect address is not allowed.": "serverError.inviteRedirect",
   "Sign in is required.": "serverError.ebd4f0f39e6",
   "Unsupported accent color.": "serverError.e9e232e7a93",
   "Debt is not archived.": "serverError.ef0dddef308",

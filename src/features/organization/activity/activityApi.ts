@@ -1,5 +1,6 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { getCurrencySymbol } from '../../../lib/money/currency'
+import { formatNumericDate } from '../../../lib/i18n/dateTime'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../../lib/supabase/client'
 import type { AuditLogRow, FinanceAuditLogRow, ProfileRow } from '../../../lib/supabase/database.types'
@@ -42,11 +43,69 @@ export type ActivityDetail = {
   from?: string | number
   to?: string | number
   translateValue?: boolean
+  /** Key facts (order number, amount) are shown more prominently. */
+  emphasis?: boolean
 }
 
-const auditSelect = 'id,organization_id,actor_user_id,action,entity_type,entity_id,metadata,shift_id,created_at'
-const financeAuditSelect =
-  'id,organization_id,actor_user_id,action,entity_type,entity_id,before_data,after_data,reason,created_at'
+/** Names for ids stored in the log, so details read "Order #512 · Table 4" instead of ids. */
+type ActivityLookups = {
+  places: Map<string, string>
+  orders: Map<string, { number: number; placeId: string | null; placeName: string | null }>
+  catalog: Map<string, string>
+}
+
+const emptyLookups: ActivityLookups = { places: new Map(), orders: new Map(), catalog: new Map() }
+
+// organization_id is known from the filter and shift_id is unused: every byte counts on a slow link.
+const auditSelect = 'id,actor_user_id,action,entity_type,entity_id,metadata,created_at'
+
+type ActivityAuditRow = Pick<
+  AuditLogRow,
+  'id' | 'organization_id' | 'actor_user_id' | 'action' | 'entity_type' | 'entity_id' | 'metadata' | 'created_at'
+>
+// Only the after_data fields the log shows: the full before/after snapshots are ~1 KB per row.
+const financeAuditSelect = [
+  'id,organization_id,actor_user_id,action,entity_type,entity_id,reason,created_at',
+  'amount:after_data->amount',
+  'accrued_amount:after_data->accrued_amount',
+  'paid_amount:after_data->paid_amount',
+  'title:after_data->title',
+  'status:after_data->status',
+  'transaction_type:after_data->transaction_type',
+].join(',')
+
+type FinanceActivityRow = Pick<
+  FinanceAuditLogRow,
+  'id' | 'organization_id' | 'actor_user_id' | 'action' | 'entity_type' | 'entity_id' | 'reason' | 'created_at'
+> & {
+  after_data: Record<string, unknown>
+}
+
+type FinanceActivitySelectRow = Omit<FinanceActivityRow, 'after_data'> & {
+  amount: unknown
+  accrued_amount: unknown
+  paid_amount: unknown
+  title: unknown
+  status: unknown
+  transaction_type: unknown
+}
+
+const toFinanceActivityRow = ({
+  accrued_amount,
+  amount,
+  paid_amount,
+  status,
+  title,
+  transaction_type,
+  ...row
+}: FinanceActivitySelectRow): FinanceActivityRow => ({
+  ...row,
+  after_data: { accrued_amount, amount, paid_amount, status, title, transaction_type },
+})
+
+// Entries the log never shows (page views, automatic income sync): not worth downloading.
+const hiddenAuditAction = 'admin.section_viewed'
+const hiddenFinanceAction = 'finance.order_income_synced'
 
 const sectionLabels: Record<string, string> = {
   '/admin': 'Обзор',
@@ -206,7 +265,21 @@ function getSectionLabel(path: unknown) {
   return sectionLabels[path] ?? path
 }
 
-function buildDetails(metadata: RawMetadata) {
+const typeLabels: Record<string, string> = {
+  product: 'activity.type.product',
+  service: 'activity.type.service',
+  combo: 'activity.type.combo',
+  manual_item: 'activity.type.manualItem',
+  timed_session: 'activity.type.timedSession',
+  remove_order_item: 'activity.type.removeItem',
+  change_quantity: 'activity.type.changeQuantity',
+  cancel_order: 'activity.type.cancelOrder',
+  change_payment_method: 'activity.type.changePaymentMethod',
+  correct_session_time: 'activity.type.correctSessionTime',
+  other: 'activity.type.other',
+}
+
+function buildDetails(metadata: RawMetadata, lookups: ActivityLookups, orderId: string | null) {
   const details: ActivityDetail[] = []
   const section = getSectionLabel(metadata.path)
   const amount = formatMoney(metadata.amount)
@@ -228,21 +301,64 @@ function buildDetails(metadata: RawMetadata) {
     details.push({ key, from, to })
   }
 
+  const order = orderId ? lookups.orders.get(orderId) : undefined
+  const placeName = (id: unknown) => (typeof id === 'string' ? lookups.places.get(id) ?? null : null)
+  const orderNumber = typeof metadata.order_number === 'number' ? metadata.order_number : order?.number
+  const place = typeof metadata.place_name === 'string'
+    ? metadata.place_name
+    : placeName(metadata.place_id) ?? placeName(order?.placeId) ?? order?.placeName ?? null
+  const fromPlace = placeName(metadata.from_place_id)
+  const toPlace = typeof metadata.to_place_name === 'string' ? metadata.to_place_name : placeName(metadata.to_place_id)
+  const catalogName = [metadata.product_id, metadata.service_id, metadata.combo_id]
+    .map((id) => (typeof id === 'string' ? lookups.catalog.get(id) : undefined))
+    .find(Boolean)
+
   if (section) details.push({ key: 'activity.detail.section', value: section, translateValue: true })
-  if (typeof metadata.place_name === 'string') details.push({ key: 'activity.detail.place', value: metadata.place_name })
-  if (typeof metadata.order_number === 'number') details.push({ key: 'activity.detail.order', value: metadata.order_number })
-  if (typeof metadata.type === 'string') details.push({ key: 'activity.detail.type', value: metadata.type })
+  if (orderNumber !== undefined) details.push({ key: 'activity.detail.order', value: orderNumber, emphasis: true })
+  if (typeof metadata.source_order_number === 'number') details.push({ key: 'activity.detail.fromOrder', value: metadata.source_order_number })
+  if (typeof metadata.destination_order_number === 'number') details.push({ key: 'activity.detail.toOrder', value: metadata.destination_order_number })
+  if (fromPlace && toPlace) details.push({ key: 'activity.detail.placeMove', from: fromPlace, to: toPlace })
+  else if (toPlace) details.push({ key: 'activity.detail.toPlace', value: toPlace })
+  else if (place) details.push({ key: 'activity.detail.place', value: place })
+  if (catalogName) {
+    details.push({
+      key: 'activity.detail.item',
+      value: typeof metadata.quantity === 'number' && metadata.quantity !== 1 ? `${catalogName} × ${metadata.quantity}` : catalogName,
+    })
+  } else if (typeof metadata.type === 'string') {
+    details.push({ key: 'activity.detail.type', value: typeLabels[metadata.type] ?? metadata.type, translateValue: Boolean(typeLabels[metadata.type]) })
+  }
+  const customer = typeof metadata.customer_name === 'string' ? metadata.customer_name : metadata.customer_label
+  if (typeof customer === 'string' && customer.trim()) details.push({ key: 'activity.detail.customer', value: customer.trim() })
   if (typeof metadata.method === 'string') details.push({ key: 'activity.detail.paymentMethod', value: paymentMethodLabels[metadata.method] ?? metadata.method, translateValue: true })
-  if (amount) details.push({ key: 'activity.detail.amount', value: amount })
+  if (amount && metadata.amount !== 0) details.push({ key: 'activity.detail.amount', value: amount, emphasis: true })
   if (tipAmount) details.push({ key: 'activity.detail.tip', value: tipAmount })
   if (totalAmount) details.push({ key: 'activity.detail.orderAmount', value: totalAmount })
-  if (typeof metadata.quantity === 'number') details.push({ key: 'activity.detail.quantity', value: metadata.quantity })
+  if (!catalogName && typeof metadata.quantity === 'number') details.push({ key: 'activity.detail.quantity', value: metadata.quantity })
   if (typeof metadata.items_count === 'number') details.push({ key: 'activity.detail.itemsCount', value: metadata.items_count })
   const remainingAmount = formatMoney(metadata.remaining)
   if (remainingAmount) details.push({ key: 'activity.detail.remainingAmount', value: remainingAmount })
   const refundedAmount = formatMoney(metadata.refunded_amount)
   if (refundedAmount) details.push({ key: 'activity.detail.refundedAmount', value: refundedAmount })
   if (typeof metadata.billable_minutes === 'number') details.push({ key: 'activity.detail.minutes', value: metadata.billable_minutes })
+  if (typeof metadata.planned_minutes === 'number' && typeof metadata.added_minutes !== 'number') {
+    details.push({ key: 'activity.detail.plannedMinutes', value: metadata.planned_minutes })
+  }
+  if (typeof metadata.added_minutes === 'number') details.push({ key: 'activity.detail.addedMinutes', value: metadata.added_minutes })
+  if (typeof metadata.due_on === 'string') details.push({ key: 'activity.detail.dueOn', value: formatNumericDate(metadata.due_on) })
+  const openingCash = formatMoney(metadata.opening_cash_amount)
+  if (openingCash) details.push({ key: 'activity.detail.openingCash', value: openingCash })
+  const revenue = formatMoney(metadata.paid_orders_total ?? metadata.total_revenue)
+  if (revenue) details.push({ key: 'activity.detail.revenue', value: revenue, emphasis: true })
+  const cashInDrawer = formatMoney(metadata.actual_cash_amount)
+  if (cashInDrawer) details.push({ key: 'activity.detail.cashInDrawer', value: cashInDrawer })
+  if (typeof metadata.cash_variance === 'number' && metadata.cash_variance !== 0) {
+    const sign = metadata.cash_variance > 0 ? '+' : '−'
+    details.push({ key: 'activity.detail.cashVariance', value: `${sign}${formatMoney(Math.abs(metadata.cash_variance))}`, emphasis: true })
+  }
+  if (typeof metadata.total_orders === 'number') details.push({ key: 'activity.detail.ordersCount', value: metadata.total_orders })
+  if (typeof metadata.business_date === 'string') details.push({ key: 'activity.detail.businessDate', value: formatNumericDate(metadata.business_date) })
+  if (typeof metadata.deleted_orders === 'number') details.push({ key: 'activity.detail.deletedOrders', value: metadata.deleted_orders })
   if (typeof metadata.reason === 'string') details.push({ key: 'activity.detail.reason', value: metadata.reason })
   if (typeof metadata.comment === 'string') details.push({ key: 'activity.detail.comment', value: metadata.comment })
   if (typeof metadata.name === 'string') details.push({ key: 'activity.detail.name', value: metadata.name })
@@ -264,7 +380,7 @@ function buildDetails(metadata: RawMetadata) {
   return details
 }
 
-function buildFinanceDetails(log: FinanceAuditLogRow) {
+function buildFinanceDetails(log: FinanceActivityRow) {
   const details: ActivityDetail[] = []
   const afterData = asRecord(log.after_data)
   const amount = formatMoney(afterData.amount ?? afterData.accrued_amount ?? afterData.paid_amount)
@@ -296,16 +412,21 @@ function buildFinanceDetails(log: FinanceAuditLogRow) {
   return details
 }
 
+function getRelatedOrderId(log: Pick<AuditLogRow, 'entity_id' | 'entity_type' | 'metadata'>) {
+  const metadata = asRecord(log.metadata)
+  if (typeof metadata.order_id === 'string') return metadata.order_id
+  return log.entity_type === 'order' ? log.entity_id : null
+}
+
 function toActivityEvent(
-  log: AuditLogRow,
+  log: ActivityAuditRow,
   profiles: Map<string, Pick<ProfileRow, 'email' | 'full_name'>>,
+  lookups: ActivityLookups = emptyLookups,
 ): ActivityEvent {
   const metadata = asRecord(log.metadata)
   const actionLabel = actionLabels[log.action] ?? log.action
   const entityLabel = entityLabels[log.entity_type] ?? log.entity_type
-  const relatedOrderId = typeof metadata.order_id === 'string'
-    ? metadata.order_id
-    : log.entity_type === 'order' ? log.entity_id : null
+  const relatedOrderId = getRelatedOrderId(log)
   return {
     id: `audit-${log.id}`,
     source: 'operations',
@@ -319,13 +440,13 @@ function toActivityEvent(
     entityType: entityLabel,
     entityId: log.entity_id,
     relatedOrderId,
-    details: buildDetails(metadata),
+    details: buildDetails(metadata, lookups, relatedOrderId),
     createdAt: log.created_at,
   }
 }
 
 function toFinanceActivityEvent(
-  log: FinanceAuditLogRow,
+  log: FinanceActivityRow,
   profiles: Map<string, Pick<ProfileRow, 'email' | 'full_name'>>,
 ): ActivityEvent {
   const actionLabel = actionLabels[log.action] ?? log.action
@@ -410,58 +531,155 @@ export async function logAdminSectionView({
   if (error) throw toServerError(error)
 }
 
+const LOOKUP_CHUNK = 100
+
+async function loadNames<T>(
+  ids: string[],
+  query: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
+  const rows: T[] = []
+  for (let index = 0; index < ids.length; index += LOOKUP_CHUNK) {
+    const { data, error } = await query(ids.slice(index, index + LOOKUP_CHUNK))
+    if (error) throw toServerError(error)
+    rows.push(...(data ?? []))
+  }
+  return rows
+}
+
+async function loadActivityLookups(organizationId: string, logs: ActivityAuditRow[]): Promise<ActivityLookups> {
+  const orderIds = new Set<string>()
+  const catalogIds = new Set<string>()
+  for (const log of logs) {
+    const orderId = getRelatedOrderId(log)
+    if (orderId) orderIds.add(orderId)
+    const metadata = asRecord(log.metadata)
+    for (const key of ['product_id', 'service_id', 'combo_id']) {
+      if (typeof metadata[key] === 'string') catalogIds.add(metadata[key] as string)
+    }
+  }
+  const ids = (values: Set<string>) => [...values]
+
+  const [placesResult, orders, products, services, combos] = await Promise.all([
+    supabase.from('places').select('id,name').eq('organization_id', organizationId),
+    loadNames<{ id: string; order_number: number; place_id: string | null; current_place_name_snapshot: string | null }>(
+      ids(orderIds),
+      (chunk) => supabase.from('orders').select('id,order_number,place_id,current_place_name_snapshot').in('id', chunk),
+    ),
+    loadNames<{ id: string; name: string }>(ids(catalogIds), (chunk) => supabase.from('products').select('id,name').in('id', chunk)),
+    loadNames<{ id: string; name: string }>(ids(catalogIds), (chunk) => supabase.from('services').select('id,name').in('id', chunk)),
+    loadNames<{ id: string; name: string }>(ids(catalogIds), (chunk) => supabase.from('combos').select('id,name').in('id', chunk)),
+  ])
+
+  if (placesResult.error) throw toServerError(placesResult.error)
+  const places = (placesResult.data ?? []) as { id: string; name: string }[]
+
+  return {
+    places: new Map(places.map((place) => [place.id, place.name])),
+    orders: new Map(orders.map((order) => [order.id, {
+      number: order.order_number,
+      placeId: order.place_id,
+      placeName: order.current_place_name_snapshot,
+    }])),
+    catalog: new Map([...products, ...services, ...combos].map((item) => [item.id, item.name])),
+  }
+}
+
+const FULL_LIMIT = 500
+// About one network round trip: enough to fill the first screen while the rest loads.
+const FIRST_PAGE_LIMIT = 60
+
+async function fetchActivityEvents(organizationId: string, limit: number) {
+  const [auditResult, financeResult] = await Promise.all([
+    supabase
+      .from('audit_logs')
+      .select(auditSelect)
+      .eq('organization_id', organizationId)
+      .neq('action', hiddenAuditAction)
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    supabase
+      .from('finance_audit_logs')
+      .select(financeAuditSelect)
+      .eq('organization_id', organizationId)
+      .neq('action', hiddenFinanceAction)
+      .order('created_at', { ascending: false })
+      .limit(limit),
+  ])
+
+  if (auditResult.error) throw toServerError(auditResult.error)
+  if (financeResult.error) throw toServerError(financeResult.error)
+
+  const auditLogs = (auditResult.data as unknown as Omit<ActivityAuditRow, 'organization_id'>[])
+    .map((log): ActivityAuditRow => ({ ...log, organization_id: organizationId }))
+  const financeLogs = (financeResult.data as unknown as FinanceActivitySelectRow[]).map(toFinanceActivityRow)
+  const actorIds = [
+    ...new Set(
+      [...auditLogs, ...financeLogs]
+        .map((log) => log.actor_user_id)
+        .filter((actorId): actorId is string => Boolean(actorId)),
+    ),
+  ]
+
+  // Names are a nicety: if they fail to load, the log still shows without them.
+  const lookupsPromise = loadActivityLookups(organizationId, auditLogs).catch(() => emptyLookups)
+  const profiles = new Map<string, Pick<ProfileRow, 'email' | 'full_name'>>()
+  if (actorIds.length) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id,email,full_name')
+      .in('id', actorIds)
+
+    if (error) throw toServerError(error)
+
+    for (const profile of data as Pick<ProfileRow, 'id' | 'email' | 'full_name'>[]) {
+      profiles.set(profile.id, profile)
+    }
+  }
+
+  const lookups = await lookupsPromise
+
+  const events = compactActivityEvents([
+    ...auditLogs.map((log) => toActivityEvent(log, profiles, lookups)),
+    ...financeLogs.map((log) => toFinanceActivityEvent(log, profiles)),
+  ].sort((left, right) => right.createdAt.localeCompare(left.createdAt)))
+    .slice(0, Math.round(limit * 1.5))
+
+  if (limit >= FULL_LIMIT) return events
+
+  // First page: keep only the time range both sources cover, so the tail is not
+  // just older finance entries while the newer audit ones are still loading.
+  const cutoff = [auditLogs, financeLogs]
+    .filter((logs) => logs.length === limit)
+    .map((logs) => logs[logs.length - 1]?.created_at ?? '')
+    .sort()
+    .at(-1)
+  return cutoff ? events.filter((event) => event.createdAt >= cutoff) : events
+}
+
+/**
+ * Loads a short first page and the full list in parallel: the page shows the first
+ * one almost at once and swaps in the full list when it arrives.
+ */
 export function useAdminActivityEvents(organizationId: string | null) {
-  return useQuery({
-    enabled: Boolean(organizationId),
+  const enabled = Boolean(organizationId)
+  const fullQuery = useQuery({
+    enabled,
     queryKey: ['admin', 'activity', organizationId],
-    queryFn: async () => {
-      const [auditResult, financeResult] = await Promise.all([
-        supabase
-          .from('audit_logs')
-          .select(auditSelect)
-          .eq('organization_id', organizationId!)
-          .order('created_at', { ascending: false })
-          .limit(500),
-        supabase
-          .from('finance_audit_logs')
-          .select(financeAuditSelect)
-          .eq('organization_id', organizationId!)
-          .order('created_at', { ascending: false })
-          .limit(500),
-      ])
-
-      if (auditResult.error) throw toServerError(auditResult.error)
-      if (financeResult.error) throw toServerError(financeResult.error)
-
-      const auditLogs = auditResult.data as AuditLogRow[]
-      const financeLogs = financeResult.data as FinanceAuditLogRow[]
-      const actorIds = [
-        ...new Set(
-          [...auditLogs, ...financeLogs]
-            .map((log) => log.actor_user_id)
-            .filter((actorId): actorId is string => Boolean(actorId)),
-        ),
-      ]
-
-      const profiles = new Map<string, Pick<ProfileRow, 'email' | 'full_name'>>()
-      if (actorIds.length) {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('id,email,full_name')
-          .in('id', actorIds)
-
-        if (error) throw toServerError(error)
-
-        for (const profile of data as Pick<ProfileRow, 'id' | 'email' | 'full_name'>[]) {
-          profiles.set(profile.id, profile)
-        }
-      }
-
-      return compactActivityEvents([
-        ...auditLogs.map((log) => toActivityEvent(log, profiles)),
-        ...financeLogs.map((log) => toFinanceActivityEvent(log, profiles)),
-      ].sort((left, right) => right.createdAt.localeCompare(left.createdAt)))
-        .slice(0, 750)
-    },
+    queryFn: () => fetchActivityEvents(organizationId!, FULL_LIMIT),
   })
+  const firstPageQuery = useQuery({
+    enabled: enabled && !fullQuery.data,
+    queryKey: ['admin', 'activity', organizationId, 'first-page'],
+    queryFn: () => fetchActivityEvents(organizationId!, FIRST_PAGE_LIMIT),
+  })
+  const data = fullQuery.data ?? (fullQuery.isError ? undefined : firstPageQuery.data)
+
+  return {
+    data,
+    error: fullQuery.error,
+    isError: fullQuery.isError,
+    isLoading: !data && !fullQuery.isError && enabled,
+    /** The first page is shown and older entries are still loading. */
+    isLoadingMore: !fullQuery.data && Boolean(data),
+  }
 }

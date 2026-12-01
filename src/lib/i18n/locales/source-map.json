@@ -1225,7 +1225,7 @@
   "Чистая прибыль": "ui.chistaya_pribyl_303deee",
   "Чистая прибыль минус доля платформы. Если чистая прибыль отрицательная, доля платформы 0, поэтому владельцу показывается тот же минус.": "ui.chistaya_pribyl_minus_dolya_platformy_esli_chistaya__9d120cf",
   "Чистая прибыль организаций": "ui.chistaya_pribyl_organizatsiy_71ad881",
-  "Чистая прибыль по товарным позициям: сумма продаж товаров минус snapshot-себестоимость этих товаров в заказах.": "ui.chistaya_pribyl_po_tovarnym_pozitsiyam_summa_prodazh_2c9083a",
+  "Чистая прибыль по товарам и услугам: продажи минус себестоимость. Сюда же входят комбо и чаевые из заказов без стола.": "ui.chistaya_pribyl_po_tovarnym_pozitsiyam_summa_prodazh_2c9083a",
   "Что уже контролируется системой": "ui.chto_uzhe_kontroliruetsya_sistemoy_7c54f2b",
   "Шаблон смены": "ui.shablon_smeny_b21edaf",
   "Шаблонов пока нет.": "ui.shablonov_poka_net_3319b56",

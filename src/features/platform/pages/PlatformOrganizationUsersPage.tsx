@@ -1,7 +1,7 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Copy, Edit3, KeyRound, Loader2, Save, ShieldCheck, UserMinus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Edit3, KeyRound, Loader2, Save, Send, UserMinus, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useParams } from 'react-router-dom'
@@ -18,6 +18,8 @@ import type {
 import { getPlatformRoutePath } from '../../../lib/routing/appHost'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 import { toServerError } from '../../../lib/errors/serverErrors'
+import { useI18n } from '../../../lib/i18n/I18nContext'
+import { inviteUser } from '../../auth/invite/inviteUser'
 import {
   OrganizationMfaSettingCard,
   ResetUserMfaSection,
@@ -34,7 +36,8 @@ type MembershipWithProfile = OrganizationMembershipRow & {
 }
 
 const assignAdminSchema = z.object({
-  user_id: z.string().trim().uuid('Укажите UUID существующего Auth-пользователя.'),
+  email: z.string().trim().toLowerCase().email('Введите корректный email.'),
+  full_name: z.string().trim().optional(),
 })
 
 type AssignAdminValues = z.infer<typeof assignAdminSchema>
@@ -54,6 +57,8 @@ const formatDate = (value: string) =>
 export function PlatformOrganizationUsersPage() {
   const { organizationId } = useParams<{ organizationId: string }>()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const [copiedUserId, setCopiedUserId] = useState<string | null>(null)
   const [editingMembership, setEditingMembership] = useState<MembershipWithProfile | null>(null)
   const [editFullName, setEditFullName] = useState('')
@@ -71,7 +76,7 @@ export function PlatformOrganizationUsersPage() {
   } = useForm<AssignAdminValues>({
     resolver: zodResolver(assignAdminSchema),
     defaultValues: {
-      user_id: '',
+      email: '', full_name: '',
     },
   })
 
@@ -133,19 +138,32 @@ export function PlatformOrganizationUsersPage() {
 
   const assignAdminMutation = useMutation({
     mutationFn: async (values: AssignAdminValues) => {
-      const { data, error } = await supabase.rpc('assign_organization_admin', {
-        target_organization_id: organizationId!,
-        target_user_id: values.user_id,
+      const organization = organizationQuery.data
+      if (!organization) throw new Error('Организация не выбрана.')
+      const invitation = await inviteUser({
+        email: values.email,
+        fullName: values.full_name,
+        organizationId: organization.id,
+        organizationSlug: organization.slug,
+      })
+      const { error } = await supabase.rpc('assign_organization_admin', {
+        target_organization_id: organization.id,
+        target_user_id: invitation.userId,
       })
 
       if (error) {
         throw toServerError(error)
       }
 
-      return data
+      return { ...invitation, email: values.email }
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       reset()
+      setInviteNotice(
+        result.invited
+          ? t('platformInvite.sent', { email: result.email })
+          : t('platformInvite.existingAssigned', { email: result.email }),
+      )
       await queryClient.invalidateQueries({
         queryKey: ['platform', 'organizations', organizationId, 'memberships'],
       })
@@ -240,7 +258,8 @@ export function PlatformOrganizationUsersPage() {
     try {
       await assignAdminMutation.mutateAsync(values)
     } catch (error) {
-      setError('user_id', {
+      setInviteNotice(null)
+      setError('email', {
         message: error instanceof Error ? error.message : 'Не удалось назначить администратора.',
       })
     }
@@ -340,27 +359,45 @@ export function PlatformOrganizationUsersPage() {
       {organizationId ? <OrganizationMfaSettingCard organizationId={organizationId} /> : null}
 
       <form
-        className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto]"
+        className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
         noValidate
         onSubmit={onAssignAdmin}
       >
-        <Input
-          error={errors.user_id?.message}
-          id="user_id"
-          label="UUID существующего пользователя для роли администратора"
-          placeholder="00000000-0000-0000-0000-000000000000"
-          {...register('user_id')}
-        />
-        <div className="flex items-end">
-          <Button disabled={isSubmitting || assignAdminMutation.isPending} type="submit">
-            {isSubmitting || assignAdminMutation.isPending ? (
-              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-            ) : (
-              <ShieldCheck aria-hidden="true" className="size-4" />
-            )}
-            Назначить
-          </Button>
+        <div className="grid gap-1">
+          <h3 className="text-base font-semibold text-slate-950">{t('platformInvite.inviteAdminTitle')}</h3>
+          <p className="text-sm leading-6 text-slate-600">{t('platformInvite.adminHint')}</p>
         </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <Input
+            autoComplete="off"
+            error={errors.email?.message}
+            id="invite_admin_email"
+            inputMode="email"
+            label={t('platformInvite.adminEmail')}
+            placeholder="admin@company.com"
+            type="email"
+            {...register('email')}
+          />
+          <Input
+            autoComplete="off"
+            id="invite_admin_name"
+            label={t('platformInvite.adminName')}
+            {...register('full_name')}
+          />
+          <div className="flex items-end">
+            <Button className="w-full md:w-auto" disabled={isSubmitting || assignAdminMutation.isPending || !organizationQuery.data} type="submit">
+              {isSubmitting || assignAdminMutation.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <Send aria-hidden="true" className="size-4" />
+              )}
+              {t('platformInvite.inviteAction')}
+            </Button>
+          </div>
+        </div>
+        {inviteNotice ? (
+          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{inviteNotice}</p>
+        ) : null}
       </form>
 
       {organizationQuery.isError ? (

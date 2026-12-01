@@ -197,7 +197,6 @@ export function PlatformFinanceOrganizationPage() {
             { label: 'Бильярд', value: revenueBreakdown.data?.billiard },
             { label: 'Столы', value: revenueBreakdown.data?.tables },
             { label: 'Прибыль товаров', value: revenueBreakdown.data?.goods },
-            { label: 'Другое', value: revenueBreakdown.data?.other },
             { label: 'Всего оплат', value: paymentMethods.data?.total },
           ].map((item) => (
             <div className="rounded-md border border-slate-200 bg-white p-4" key={item.label}>

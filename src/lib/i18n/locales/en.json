@@ -1225,7 +1225,7 @@
   "ui.chistaya_pribyl_303deee": "Net profit",
   "ui.chistaya_pribyl_minus_dolya_platformy_esli_chistaya__9d120cf": "Net profit minus the platform share. If net profit is negative, the platform share is 0, so the owner sees the same negative value.",
   "ui.chistaya_pribyl_organizatsiy_71ad881": "Organizations' net profit",
-  "ui.chistaya_pribyl_po_tovarnym_pozitsiyam_summa_prodazh_2c9083a": "Net profit from product items: product sales minus the snapshot cost of these products in orders.",
+  "ui.chistaya_pribyl_po_tovarnym_pozitsiyam_summa_prodazh_2c9083a": "Net profit from products and services: sales minus cost. Combos and tips from orders without a table are included here too.",
   "ui.chto_uzhe_kontroliruetsya_sistemoy_7c54f2b": "What the system already controls",
   "ui.shablon_smeny_b21edaf": "Shift template",
   "ui.shablonov_poka_net_3319b56": "No templates yet.",

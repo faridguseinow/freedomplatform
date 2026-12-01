@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { CatalogImage } from '../../../components/common/CatalogImage'
 import { LanguageSwitcher } from '../../../components/common/LanguageSwitcher'
@@ -56,7 +56,7 @@ function LoginBrand({ organization, showDemoFallback = false }: LoginBrandProps)
         <img
           alt="Freedom Platform"
           className="size-12 rounded-xl object-cover"
-          src="/pwa/freedom-platform.svg"
+          src="/pwa/logo-192.png"
         />
       )}
       <div>
@@ -299,7 +299,15 @@ export function LoginPage() {
           />
 
           <div className="grid gap-1.5 text-sm font-medium text-slate-700">
-            <label htmlFor="password">Пароль</label>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="password">Пароль</label>
+              <Link
+                className="text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:underline"
+                to="/auth/forgot-password"
+              >
+                {t('auth.password.forgotLink')}
+              </Link>
+            </div>
             <div className="relative">
               <input
                 aria-describedby={errors.password ? 'password-error' : undefined}

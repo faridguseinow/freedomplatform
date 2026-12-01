@@ -183,7 +183,7 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
                     <img
                       alt="Freedom Platform"
                       className="size-10 rounded-lg object-cover"
-                      src="/pwa/freedom-platform.svg"
+                      src="/pwa/logo-192.png"
                     />
                   ) : null}
                   <p className="truncate text-sm font-semibold text-slate-950">

@@ -242,10 +242,28 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Branded emails (az/ru/en by the user's metadata locale). Paste the same into the dashboard:
+# Authentication -> Emails -> Templates.
+
+[auth.email.template.invite]
+subject = "{{ $l := or .Data.locale \"az\" }}{{ if eq $l \"ru\" }}Приглашение в Freedom Platform{{ else if eq $l \"en\" }}Invitation to Freedom Platform{{ else }}Freedom Platform-a dəvət{{ end }}"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "{{ $l := or .Data.locale \"az\" }}{{ if eq $l \"ru\" }}Восстановление пароля{{ else if eq $l \"en\" }}Reset your password{{ else }}Şifrənin bərpası{{ end }}"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.confirmation]
+subject = "{{ $l := or .Data.locale \"az\" }}{{ if eq $l \"ru\" }}Подтвердите email{{ else if eq $l \"en\" }}Confirm your email{{ else }}E-poçtunuzu təsdiqləyin{{ end }}"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.email_change]
+subject = "{{ $l := or .Data.locale \"az\" }}{{ if eq $l \"ru\" }}Смена email{{ else if eq $l \"en\" }}Email change{{ else }}E-poçtun dəyişdirilməsi{{ end }}"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.magic_link]
+subject = "{{ $l := or .Data.locale \"az\" }}{{ if eq $l \"ru\" }}Ссылка для входа{{ else if eq $l \"en\" }}Your sign-in link{{ else }}Giriş keçidi{{ end }}"
+content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -382,6 +400,9 @@ inspector_port = 8083
 deno_version = 2
 
 [functions.platform-update-user-password]
+verify_jwt = true
+
+[functions.invite-user]
 verify_jwt = true
 
 [functions.reset-user-mfa]

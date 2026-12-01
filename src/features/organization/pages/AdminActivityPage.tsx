@@ -1,14 +1,27 @@
 import { useState } from 'react'
 import { BackLink } from '../../../components/ui/BackLink'
 import { FilterMenu } from '../../../components/ui/FilterMenu'
-import { Activity } from 'lucide-react'
+import {
+  Activity,
+  CalendarClock,
+  Landmark,
+  LayoutDashboard,
+  Loader2,
+  MapPin,
+  MonitorSmartphone,
+  ReceiptText,
+  Settings2,
+  Timer,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
 import { EmptyState } from '../../../components/common/EmptyState'
 import { useAuth } from '../../../hooks/useAuth'
-import { formatNumericDateTime } from '../../../lib/i18n/dateTime'
+import { formatNumericDateTime, formatNumericTime } from '../../../lib/i18n/dateTime'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { cn } from '../../../lib/utils/cn'
-import type { ActivityArea, ActivityCategory, ActivityEvent } from '../activity/activityApi'
+import type { ActivityArea, ActivityCategory, ActivityDetail, ActivityEvent } from '../activity/activityApi'
 import { useAdminActivityEvents } from '../activity/activityApi'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 
@@ -36,15 +49,42 @@ const categoryLabels: Record<ActivityCategory | 'all', string> = {
   other: 'activity.category.other',
 }
 
-const categoryTone: Record<ActivityCategory, string> = {
-  places: 'bg-violet-50 text-violet-800 ring-violet-200',
-  orders: 'bg-blue-50 text-blue-800 ring-blue-200',
-  sessions: 'bg-amber-50 text-amber-800 ring-amber-200',
-  payments: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  shifts: 'bg-orange-50 text-orange-800 ring-orange-200',
-  finance: 'bg-cyan-50 text-cyan-800 ring-cyan-200',
-  admin: 'bg-slate-100 text-slate-700 ring-slate-200',
-  other: 'bg-slate-100 text-slate-700 ring-slate-200',
+const categoryIcons: Record<ActivityCategory, LucideIcon> = {
+  places: MapPin,
+  orders: ReceiptText,
+  sessions: Timer,
+  payments: Wallet,
+  shifts: CalendarClock,
+  finance: Landmark,
+  admin: Settings2,
+  other: Activity,
+}
+
+/** Day key in the viewer's local time, so the groups match the times shown. */
+const localDayKey = (value: string) => {
+  const date = new Date(value)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function groupByDay(events: ActivityEvent[]) {
+  const groups: { day: string; events: ActivityEvent[] }[] = []
+  for (const event of events) {
+    const day = localDayKey(event.createdAt)
+    const last = groups[groups.length - 1]
+    if (last?.day === day) last.events.push(event)
+    else groups.push({ day, events: [event] })
+  }
+  return groups
+}
+
+function formatDayLabel(day: string, t: (key: string) => string) {
+  const [year, month, date] = day.split('-')
+  const today = new Date()
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  const numeric = `${date}.${month}.${year}`
+  if (day === localDayKey(today.toISOString())) return `${t('activity.today')} · ${numeric}`
+  if (day === localDayKey(yesterday.toISOString())) return `${t('activity.yesterday')} · ${numeric}`
+  return numeric
 }
 
 export function AdminActivityPage() {
@@ -67,12 +107,11 @@ export function AdminActivityPage() {
     (area === 'all' || event.area === area) &&
     (actor === 'all' || (event.actorUserId ?? `system:${event.actorName}`) === actor),
   )
-  const detailsLabel = (event: ActivityEvent) =>
-    event.details.map((detail) => t(detail.key, {
-      from: detail.from,
-      to: detail.to,
-      value: detail.translateValue && detail.value !== undefined ? t(String(detail.value)) : detail.value,
-    })).join(' · ')
+  const detailLabel = (detail: ActivityDetail) => t(detail.key, {
+    from: detail.from,
+    to: detail.to,
+    value: detail.translateValue && detail.value !== undefined ? t(String(detail.value)) : detail.value,
+  })
 
   if (!currentOrganization) {
     return (
@@ -165,77 +204,79 @@ export function AdminActivityPage() {
       ) : null}
 
       {filteredEvents.length ? (
-        <div className="grid gap-3 xl:hidden">
-          {filteredEvents.map((event) => {
-            const details = detailsLabel(event)
-            return (
-              <article className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm" key={event.id}>
-                <div className="flex min-w-0 items-start justify-between gap-3 border-b border-slate-100 bg-slate-50 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="break-words text-sm font-semibold text-slate-950">{t(event.actionLabel)}</div>
-                    <time className="mt-1 block text-xs font-medium text-slate-500" dateTime={event.createdAt}>
-                      {formatNumericDateTime(event.createdAt)}
-                    </time>
-                  </div>
-                  <span className={cn('shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset', categoryTone[event.category])}>
-                    {t(categoryLabels[event.category])}
-                  </span>
-                </div>
-                <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 text-sm">
-                  <div className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('activity.column.author')}</dt>
-                    <dd className="mt-0.5 break-words font-semibold text-slate-950">{event.actorName}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('activity.column.area')}</dt>
-                    <dd className="mt-0.5 break-words text-slate-700">{t(`activity.area.${event.area}`)}</dd>
-                  </div>
-                  <div className="col-span-2 min-w-0 border-t border-slate-100 pt-2">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('activity.column.details')}</dt>
-                    <dd className="mt-1 break-words leading-5 text-slate-600">{details || '—'}</dd>
-                  </div>
-                </dl>
-              </article>
-            )
-          })}
+        <div className="grid gap-5">
+          {groupByDay(filteredEvents).map((group) => (
+            <section aria-label={formatDayLabel(group.day, t)} className="grid gap-2" key={group.day}>
+              <div className="flex items-baseline justify-between gap-3 px-1">
+                <h3 className="text-sm font-semibold text-slate-950">{formatDayLabel(group.day, t)}</h3>
+                <span className="text-xs text-slate-500">{t('activity.dayCount', { count: group.events.length })}</span>
+              </div>
+              <ol className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                {group.events.map((event) => {
+                  const Icon = categoryIcons[event.category]
+                  const AreaIcon = event.area === 'workspace' ? MonitorSmartphone : LayoutDashboard
+                  return (
+                    <li className="flex min-w-0 gap-3 border-t border-slate-100 px-3 py-3 first:border-t-0 sm:px-4" key={event.id}>
+                      <span
+                        aria-hidden="true"
+                        className={cn('activity-tone mt-0.5 grid size-9 shrink-0 place-items-center rounded-full', `activity-tone--${event.category}`)}
+                      >
+                        <Icon className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-start justify-between gap-3">
+                          <p className="min-w-0 break-words text-sm leading-5 text-slate-700">
+                            <span className="font-semibold text-slate-950">{event.actorName}</span>{' '}
+                            {t(event.actionLabel)}
+                          </p>
+                          <time
+                            className="shrink-0 pt-0.5 text-xs font-medium tabular-nums text-slate-500"
+                            dateTime={event.createdAt}
+                            title={formatNumericDateTime(event.createdAt)}
+                          >
+                            {formatNumericTime(event.createdAt)}
+                          </time>
+                        </div>
+                        {event.details.length ? (
+                          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                            {event.details.map((detail, index) => (
+                              <li
+                                className={cn(
+                                  'max-w-full break-words rounded-md border border-slate-200 px-2 py-0.5 text-xs leading-5',
+                                  detail.emphasis ? 'font-semibold text-slate-950' : 'text-slate-600',
+                                )}
+                                key={`${detail.key}-${index}`}
+                              >
+                                {detailLabel(detail)}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                          <span className={cn('activity-tone-text font-medium', `activity-tone--${event.category}`)}>
+                            {t(categoryLabels[event.category])}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <AreaIcon aria-hidden="true" className="size-3.5" />
+                            {t(`activity.area.${event.area}`)}
+                          </span>
+                        </p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+          ))}
         </div>
       ) : null}
 
-      {filteredEvents.length ? (
-        <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm xl:block">
-          <table className="w-full table-fixed text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="w-40 px-4 py-3">{t('activity.column.time')}</th>
-                <th className="w-44 px-4 py-3">{t('activity.column.author')}</th>
-                <th className="w-44 px-4 py-3">{t('activity.column.area')}</th>
-                <th className="w-56 px-4 py-3">{t('activity.column.action')}</th>
-                <th className="px-4 py-3">{t('activity.column.details')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredEvents.map((event) => {
-                const details = detailsLabel(event)
-                return (
-                  <tr className="align-top hover:bg-slate-50/80" key={event.id}>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-600">
-                      <time dateTime={event.createdAt}>{formatNumericDateTime(event.createdAt)}</time>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-slate-950">{event.actorName}</td>
-                    <td className="px-4 py-3 text-slate-700">{t(`activity.area.${event.area}`)}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-950">{t(event.actionLabel)}</div>
-                      <span className={cn('mt-1 inline-flex rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset', categoryTone[event.category])}>
-                        {t(categoryLabels[event.category])}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 leading-5 text-slate-600">{details || '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+      {activityQuery.isLoadingMore ? (
+        <p className="flex items-center justify-center gap-2 py-2 text-sm text-slate-500" role="status">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          {t('activity.loadingMore')}
+        </p>
       ) : null}
     </section>
   )

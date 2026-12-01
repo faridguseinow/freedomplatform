@@ -793,3 +793,34 @@ button:disabled {
     padding-bottom: max(1.25rem, env(safe-area-inset-bottom)) !important;
   }
 }
+
+/*
+ * Activity log category colors. Each category sets a soft background and a readable
+ * foreground for both themes; `.activity-tone` is the icon circle, `.activity-tone-text` the label.
+ */
+.activity-tone--places { --activity-bg: #f3e8ff; --activity-fg: #6b21a8; }
+.activity-tone--orders { --activity-bg: #dbeafe; --activity-fg: #1e40af; }
+.activity-tone--sessions { --activity-bg: #fef3c7; --activity-fg: #92400e; }
+.activity-tone--payments { --activity-bg: #d1fae5; --activity-fg: #065f46; }
+.activity-tone--shifts { --activity-bg: #ffedd5; --activity-fg: #9a3412; }
+.activity-tone--finance { --activity-bg: #cffafe; --activity-fg: #155e75; }
+.activity-tone--admin,
+.activity-tone--other { --activity-bg: #f1f5f9; --activity-fg: #475569; }
+
+.theme-dark .activity-tone--places { --activity-bg: #2e2445; --activity-fg: #d8b4fe; }
+.theme-dark .activity-tone--orders { --activity-bg: #1b2b45; --activity-fg: #93c5fd; }
+.theme-dark .activity-tone--sessions { --activity-bg: #3a2f17; --activity-fg: #fcd34d; }
+.theme-dark .activity-tone--payments { --activity-bg: #12352b; --activity-fg: #6ee7b7; }
+.theme-dark .activity-tone--shifts { --activity-bg: #3d2a1a; --activity-fg: #fdba74; }
+.theme-dark .activity-tone--finance { --activity-bg: #133540; --activity-fg: #67e8f9; }
+.theme-dark .activity-tone--admin,
+.theme-dark .activity-tone--other { --activity-bg: #2a313b; --activity-fg: #cbd5e1; }
+
+.activity-tone {
+  background-color: var(--activity-bg);
+  color: var(--activity-fg);
+}
+
+.activity-tone-text {
+  color: var(--activity-fg);
+}

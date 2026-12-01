@@ -1,4 +1,5 @@
 import { cn } from '../../lib/utils/cn'
+import { useHoldSplash } from '../../lib/pwa/useHoldSplash'
 
 /**
  * Скелетоны вместо надписи «Загрузка»: показывают форму будущего содержимого,
@@ -94,6 +95,8 @@ export function SkeletonStats({ className, count = 4 }: { className?: string; co
 
 /** Заготовка страницы целиком: пока загружается код раздела. */
 export function PageSkeleton() {
+  useHoldSplash()
+
   return (
     <SkeletonRegion className="grid content-start gap-5 animate-fade-in">
       <div className="grid gap-2">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
 import { I18nextProvider } from 'react-i18next'
-import i18n from './i18n'
+import i18n, { ensureLanguageLoaded } from './i18n'
 import { I18nContext, type I18nContextValue } from './I18nContext'
 import type { SystemLanguage } from './translations'
 import {
@@ -14,12 +14,22 @@ export function I18nProvider({ children }: PropsWithChildren) {
   const [language, setLanguageState] = useState<SystemLanguage>(getStoredSystemLanguage)
 
   const setLanguage = useCallback((nextLanguage: SystemLanguage) => {
-    saveStoredSystemLanguage(nextLanguage)
-    setLanguageState(nextLanguage)
+    // Каталог языка грузится по требованию — переключаемся, когда он готов.
+    void ensureLanguageLoaded(nextLanguage)
+      .catch(() => undefined)
+      .then(() => {
+        saveStoredSystemLanguage(nextLanguage)
+        setLanguageState(nextLanguage)
+      })
   }, [])
 
   useEffect(() => {
-    const syncLanguage = () => setLanguageState(getStoredSystemLanguage())
+    const syncLanguage = () => {
+      const stored = getStoredSystemLanguage()
+      void ensureLanguageLoaded(stored)
+        .catch(() => undefined)
+        .then(() => setLanguageState(stored))
+    }
     window.addEventListener('storage', syncLanguage)
     window.addEventListener('freedom-platform:system-language-change', syncLanguage)
     return () => {

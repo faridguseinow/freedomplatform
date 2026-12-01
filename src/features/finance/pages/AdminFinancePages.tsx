@@ -731,13 +731,11 @@ function useSyncPostedPurchaseFinanceTransactions(organizationId: string | null)
 function RevenueBreakdownGrid({
   billiard,
   goods,
-  other,
   playstation,
   tables,
 }: {
   billiard: number | undefined
   goods: number | undefined
-  other?: number | undefined
   playstation: number | undefined
   tables: number | undefined
 }) {
@@ -764,17 +762,9 @@ function RevenueBreakdownGrid({
       label: 'Прибыль товаров',
       value: goods,
       description:
-        'Чистая прибыль по товарным позициям: сумма продаж товаров минус snapshot-себестоимость этих товаров в заказах.',
+        'Чистая прибыль по товарам и услугам: продажи минус себестоимость. Сюда же входят комбо и чаевые из заказов без стола.',
     },
   ]
-
-  if ((other ?? 0) > 0) {
-    items.push({
-      label: 'Другое',
-      value: other,
-      description: 'Оплаченная выручка, которая не относится к PlayStation, бильярду, столам или товарам.',
-    })
-  }
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -1699,7 +1689,6 @@ export function AdminFinancePage() {
   const revenueBreakdownData = revenueBreakdown.data ?? {
     billiard: 0,
     goods: 0,
-    other: 0,
     playstation: 0,
     tables: 0,
     total: 0,
@@ -1738,7 +1727,6 @@ export function AdminFinancePage() {
         <RevenueBreakdownGrid
           billiard={revenueBreakdownData.billiard}
           goods={revenueBreakdownData.goods}
-          other={revenueBreakdownData.other}
           playstation={revenueBreakdownData.playstation}
           tables={revenueBreakdownData.tables}
         />

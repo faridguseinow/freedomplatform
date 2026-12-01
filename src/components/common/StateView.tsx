@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useHoldSplash } from '../../lib/pwa/useHoldSplash'
 import { Skeleton } from '../ui/Skeleton'
 
 type StateViewProps = {
@@ -11,6 +12,8 @@ type StateViewProps = {
 
 /** Первая загрузка приложения: заготовка интерфейса вместо надписи «Загрузка». */
 export function FullPageLoader() {
+  useHoldSplash()
+
   return (
     <main aria-busy="true" className="flex min-h-svh bg-slate-50 animate-fade-in" role="status">
       <span className="sr-only">Загрузка</span>

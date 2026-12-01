@@ -1,5 +1,6 @@
 import { HelpLink } from '../../help/components/HelpLink'
 import { BackLink } from '../../../components/ui/BackLink'
+import { inviteUser } from '../../auth/invite/inviteUser'
 import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -11,8 +12,10 @@ import {
   Infinity as InfinityIcon,
   KeyRound,
   Loader2,
+  Mail,
   Plus,
   Search,
+  Send,
   ShieldCheck,
   UserMinus,
   UserRoundCheck,
@@ -115,6 +118,8 @@ export function AdminEmployeesPage() {
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<AvailableUserSearchResult | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
+  // No account with this email yet: the employee will get an invitation email.
+  const [inviteEmail, setInviteEmail] = useState<string | null>(null)
   const [employeePin, setEmployeePin] = useState('')
   const [pinError, setPinError] = useState<string | null>(null)
   const [selectedEmployee, setSelectedEmployee] =
@@ -216,26 +221,39 @@ export function AdminEmployeesPage() {
 
       return data[0] ?? null
     },
-    onSuccess: (user) => {
+    onSuccess: (user, email) => {
       setSelectedUser(user)
+      setInviteEmail(user ? null : email.trim().toLowerCase())
       addForm.setValue('full_name', user?.full_name ?? '')
-      setSearchError(user ? null : 'Пользователь с таким email не найден. Сначала создайте его в Supabase Authentication.')
+      setSearchError(null)
     },
     onError: (error) => {
       setSelectedUser(null)
+      setInviteEmail(null)
       setSearchError(error instanceof Error ? error.message : 'Не удалось найти пользователя.')
     },
   })
 
   const addEmployeeMutation = useMutation({
     mutationFn: async (values: AddEmployeeValues) => {
-      if (!organizationId || !selectedUser) {
+      if (!organizationId || !currentOrganization || (!selectedUser && !inviteEmail)) {
         throw new Error('Сначала найдите существующего пользователя.')
       }
 
+      const targetUserId = selectedUser
+        ? selectedUser.user_id
+        : (
+            await inviteUser({
+              email: inviteEmail ?? values.email,
+              fullName: values.full_name,
+              organizationId,
+              organizationSlug: currentOrganization.slug,
+            })
+          ).userId
+
       const { data, error } = await supabase.rpc('assign_organization_employee', {
         target_organization_id: organizationId,
-        target_user_id: selectedUser.user_id,
+        target_user_id: targetUserId,
         target_full_name: values.full_name || null,
         target_job_title: values.job_title || null,
         target_phone: values.phone || null,
@@ -252,6 +270,7 @@ export function AdminEmployeesPage() {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'employees', organizationId] })
       setIsAddOpen(false)
       setSelectedUser(null)
+      setInviteEmail(null)
       setSearchError(null)
       addForm.reset()
     },
@@ -460,6 +479,7 @@ export function AdminEmployeesPage() {
   const handleFindUser = addForm.handleSubmit(async (values) => {
     setSearchError(null)
     setSelectedUser(null)
+    setInviteEmail(null)
     await findUserMutation.mutateAsync(values.email)
   })
 
@@ -677,7 +697,7 @@ export function AdminEmployeesPage() {
               <div>
                 <h3 className="text-lg font-semibold text-slate-950">Добавить сотрудника</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">
-                  Пользователь должен уже существовать в Supabase Authentication.
+                  {t('employeeInvite.modalHint')}
                 </p>
               </div>
               <ModalCloseButton
@@ -694,7 +714,7 @@ export function AdminEmployeesPage() {
               <Input
                 error={addForm.formState.errors.email?.message}
                 id="employee_email"
-                label="Email существующего пользователя"
+                label="Email"
                 placeholder="name@company.com"
                 type="email"
                 {...addForm.register('email')}
@@ -714,6 +734,45 @@ export function AdminEmployeesPage() {
             {searchError ? (
               <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">
                 {searchError}
+              </div>
+            ) : null}
+
+            {inviteEmail && !selectedUser ? (
+              <div className="grid gap-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-800">
+                    <Mail aria-hidden="true" className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-950">{inviteEmail}</p>
+                    <p className="mt-1 text-sm leading-6 text-slate-600">{t('employeeInvite.newAccount')}</p>
+                  </div>
+                </div>
+                <form className="grid gap-4" noValidate onSubmit={handleAddEmployee}>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input
+                      id="invite_employee_full_name"
+                      label="Имя"
+                      placeholder="Имя сотрудника"
+                      {...addForm.register('full_name')}
+                    />
+                    <Input id="invite_employee_job_title" label="Должность" {...addForm.register('job_title')} />
+                    <Input id="invite_employee_phone" label="Телефон" {...addForm.register('phone')} />
+                  </div>
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <Button onClick={() => setIsAddOpen(false)} type="button" variant="secondary">
+                      Отмена
+                    </Button>
+                    <Button disabled={addEmployeeMutation.isPending} type="submit">
+                      {addEmployeeMutation.isPending ? (
+                        <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                      ) : (
+                        <Send aria-hidden="true" className="size-4" />
+                      )}
+                      {t('employeeInvite.sendAction')}
+                    </Button>
+                  </div>
+                </form>
               </div>
             ) : null}
 

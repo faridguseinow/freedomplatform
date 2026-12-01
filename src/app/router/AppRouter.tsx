@@ -240,6 +240,13 @@ const EmployeeMenuPage = lazy(() =>
   })),
 )
 
+const SetPasswordPage = lazy(() =>
+  import('../../features/auth/pages/PasswordPages').then((module) => ({ default: module.SetPasswordPage })),
+)
+const ForgotPasswordPage = lazy(() =>
+  import('../../features/auth/pages/PasswordPages').then((module) => ({ default: module.ForgotPasswordPage })),
+)
+
 const lazyPage = (element: ReactNode) => (
   <Suspense fallback={<PageSkeleton />}>{element}</Suspense>
 )
@@ -317,6 +324,8 @@ const organizationRoutes = (rootPath: string) => (
 const publicRoutes = (
   <>
     <Route element={<LoginPage />} path="/login" />
+    <Route element={lazyPage(<SetPasswordPage />)} path="/auth/set-password" />
+    <Route element={lazyPage(<ForgotPasswordPage />)} path="/auth/forgot-password" />
     <Route element={<AccessNotConfiguredPage />} path="/access-not-configured" />
     <Route element={<AccessDeniedRoute />} path="/access-denied" />
   </>

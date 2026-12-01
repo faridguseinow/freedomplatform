@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Freedom Platform</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+        <tr><td style="padding:0 4px 20px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td style="width:40px;height:40px;border-radius:10px;background:#047857;color:#ffffff;font-size:17px;font-weight:800;text-align:center;vertical-align:middle;letter-spacing:-0.5px;">FP</td>
+            <td style="padding-left:12px;font-size:17px;font-weight:700;color:#0f172a;">Freedom Platform</td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px 28px;">
+          {{ $l := or .Data.locale "az" }}{{ if eq $l "ru" }}<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;font-weight:700;color:#0f172a;">Подтвердите email</h1>
+          <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;">Здравствуйте{{ if .Data.full_name }}, {{ .Data.full_name }}{{ end }}! Подтвердите адрес почты, чтобы активировать аккаунт Freedom Platform.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td style="border-radius:10px;background:#047857;">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">Подтвердить email</a>
+          </td></tr></table>
+          <p style="margin:0 0 16px;font-size:13px;line-height:20px;color:#64748b;">Если вы не создавали аккаунт, проигнорируйте это письмо.</p>
+          <p style="margin:0;font-size:12px;line-height:18px;color:#94a3b8;">Если кнопка не работает, скопируйте ссылку в браузер:<br><a href="{{ .ConfirmationURL }}" style="color:#047857;word-break:break-all;">{{ .ConfirmationURL }}</a></p>{{ else if eq $l "en" }}<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;font-weight:700;color:#0f172a;">Confirm your email</h1>
+          <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;">Hello{{ if .Data.full_name }}, {{ .Data.full_name }}{{ end }}! Confirm your email address to activate your Freedom Platform account.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td style="border-radius:10px;background:#047857;">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">Confirm email</a>
+          </td></tr></table>
+          <p style="margin:0 0 16px;font-size:13px;line-height:20px;color:#64748b;">If you didn't create an account, ignore this email.</p>
+          <p style="margin:0;font-size:12px;line-height:18px;color:#94a3b8;">If the button doesn't work, paste this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#047857;word-break:break-all;">{{ .ConfirmationURL }}</a></p>{{ else }}<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;font-weight:700;color:#0f172a;">E-poçtunuzu təsdiqləyin</h1>
+          <p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#334155;">Salam{{ if .Data.full_name }}, {{ .Data.full_name }}{{ end }}! Freedom Platform hesabını aktivləşdirmək üçün e-poçt ünvanınızı təsdiqləyin.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td style="border-radius:10px;background:#047857;">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">E-poçtu təsdiqlə</a>
+          </td></tr></table>
+          <p style="margin:0 0 16px;font-size:13px;line-height:20px;color:#64748b;">Hesab yaratmamısınızsa, bu məktubu nəzərə almayın.</p>
+          <p style="margin:0;font-size:12px;line-height:18px;color:#94a3b8;">Düymə işləmirsə, bu keçidi brauzerə köçürün:<br><a href="{{ .ConfirmationURL }}" style="color:#047857;word-break:break-all;">{{ .ConfirmationURL }}</a></p>{{ end }}
+        </td></tr>
+        <tr><td style="padding:20px 4px 0;font-size:12px;line-height:18px;color:#94a3b8;text-align:center;">
+          {{ $l := or .Data.locale "az" }}{{ if eq $l "ru" }}Это автоматическое письмо, отвечать на него не нужно. Вопросы: support@freedomplatform.cc{{ else if eq $l "en" }}This is an automated email, please don't reply. Questions: support@freedomplatform.cc{{ else }}Bu avtomatik məktubdur, cavab verməyin. Sualınız varsa: support@freedomplatform.cc{{ end }}<br>© Freedom Platform · freedomplatform.cc
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

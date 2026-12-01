@@ -1,10 +1,11 @@
-import { ArrowLeft, Building2, CircleHelp, Languages, LayoutDashboard, LogOut } from 'lucide-react'
-import { forwardRef, type ReactNode } from 'react'
+import { ArrowLeft, Building2, CircleHelp, Download, Languages, LayoutDashboard, LogOut } from 'lucide-react'
+import { forwardRef, useSyncExternalStore, type ReactNode } from 'react'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { ThemeToggle } from '../../components/common/ThemeToggle'
 import { AccentColorDots } from '../../components/common/AccentColorPicker'
 import { SessionAlarmSetting } from '../../features/employee/workspace/SessionAlarmSetting'
 import { useI18n } from '../../lib/i18n/I18nContext'
+import { canPromptInstall, promptInstall, subscribeInstallPrompt } from '../../lib/pwa/installPrompt'
 import { cn } from '../../lib/utils/cn'
 
 type UserMenuPanelProps = {
@@ -63,6 +64,7 @@ export const UserMenuPanel = forwardRef<HTMLDivElement, UserMenuPanelProps>(func
   ref,
 ) {
   const { t } = useI18n()
+  const canInstall = useSyncExternalStore(subscribeInstallPrompt, canPromptInstall, () => false)
 
   return (
     <div
@@ -110,6 +112,11 @@ export const UserMenuPanel = forwardRef<HTMLDivElement, UserMenuPanelProps>(func
       {onBackToAdmin ? (
         <MenuAction icon={<LayoutDashboard aria-hidden="true" className="size-4 text-slate-500" />} onClick={onBackToAdmin}>
           {t('ui.v_adminku_52b63ae')}
+        </MenuAction>
+      ) : null}
+      {canInstall ? (
+        <MenuAction icon={<Download aria-hidden="true" className="size-4 text-emerald-700" />} onClick={() => void promptInstall()}>
+          {t('pwa.installMenuItem')}
         </MenuAction>
       ) : null}
       {onOpenHelp ? (

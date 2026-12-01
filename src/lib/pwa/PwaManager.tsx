@@ -1,26 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { resolveCatalogImageUrl } from '../../features/catalog/catalogImages'
 import { useAuth } from '../../hooks/useAuth'
 import { USER_ROLES } from '../../types/roles'
-import { getPlatformRoutePath, getTenantRoutePath } from '../routing/appHost'
+import { getCurrentAppHost, getTenantRoutePath } from '../routing/appHost'
+import { applyOrganizationBrand, clearStoredBrand } from './organizationBrand'
 
-const defaultThemeColor = '#047857'
-const defaultBackgroundColor = '#f8fafc'
-const freedomIcon = '/pwa/freedom-platform-512.png'
-const freedomAppleIcon = '/pwa/freedom-platform-180.png'
-const organizationFallbackIcon = '/pwa/the-league.svg'
-
-type PwaConfig = {
-  name: string
-  shortName: string
-  description: string
-  startUrl: string
-  scope: string
-  iconUrl: string
-  appleIconUrl?: string
-  staticManifestUrl?: string
-}
+const themeColor = '#009454'
+const freedomIcon = '/pwa/icon-512.png'
+const freedomAppleIcon = '/pwa/apple-touch-icon.png'
+const freedomFavicon = '/pwa/favicon-48.png'
 
 function upsertMeta(name: string, content: string, attribute: 'name' | 'property' = 'name') {
   let meta = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${name}"]`)
@@ -47,114 +36,144 @@ function upsertLink(rel: string, href: string, type?: string) {
   if (type) link.type = type
 }
 
-function toAbsoluteUrl(value: string) {
-  return new URL(value, window.location.origin).toString()
+function getDocumentTitle(name: string) {
+  return name === 'Freedom Platform' ? name : `${name} | Freedom Platform`
 }
 
-function buildManifest(config: PwaConfig) {
-  return {
-    name: config.name,
-    short_name: config.shortName,
-    description: config.description,
-    id: toAbsoluteUrl(config.startUrl),
-    start_url: toAbsoluteUrl(config.startUrl),
-    scope: toAbsoluteUrl(config.scope),
-    display: 'standalone',
-    display_override: ['standalone', 'minimal-ui', 'browser'],
-    orientation: 'portrait',
-    theme_color: defaultThemeColor,
-    background_color: defaultBackgroundColor,
-    categories: ['business', 'productivity'],
-    icons: [
-      {
-        src: toAbsoluteUrl(config.iconUrl),
-        sizes: config.iconUrl.endsWith('.svg') ? 'any' : '512x512',
-        type: config.iconUrl.endsWith('.svg') ? 'image/svg+xml' : 'image/png',
-        purpose: 'any maskable',
-      },
-    ],
-  }
+function applyHeadTags(input: {
+  name: string
+  description: string
+  manifestHref: string
+  faviconHref: string
+  appleIconHref: string
+  imageHref: string
+}) {
+  document.title = getDocumentTitle(input.name)
+
+  upsertLink('manifest', input.manifestHref, 'application/manifest+json')
+  upsertLink('icon', input.faviconHref)
+  upsertLink('apple-touch-icon', input.appleIconHref)
+
+  upsertMeta('application-name', input.name)
+  upsertMeta('apple-mobile-web-app-title', input.name)
+  upsertMeta('apple-mobile-web-app-capable', 'yes')
+  upsertMeta('mobile-web-app-capable', 'yes')
+  upsertMeta('apple-mobile-web-app-status-bar-style', 'default')
+  upsertMeta('theme-color', themeColor)
+  upsertMeta('description', input.description)
+  upsertMeta('og:title', input.name, 'property')
+  upsertMeta('og:description', input.description, 'property')
+  upsertMeta('og:image', input.imageHref, 'property')
 }
 
-function getDocumentTitle(config: PwaConfig) {
-  return `${config.name} | Freedom Platform`
-}
+const firstName = (fullName: string | null | undefined) => fullName?.trim().split(/\s+/)[0] || null
 
 export function PwaManager() {
-  const { currentOrganization, role } = useAuth()
+  const { currentOrganization, hostOrganization, profile, role, user } = useAuth()
+  const [controllerVersion, setControllerVersion] = useState(0)
+
+  // Организация, чьё приложение открыто: на поддомене клуба — всегда этот клуб (даже до входа),
+  // в остальных режимах — клуб текущего владельца/сотрудника.
+  const brandOrganization = useMemo(() => {
+    const host = getCurrentAppHost()
+    if (host.mode === 'platform-admin') return null
+    if (host.mode === 'tenant') return currentOrganization ?? hostOrganization ?? null
+    return role && role !== USER_ROLES.platformOwner ? currentOrganization : null
+  }, [currentOrganization, hostOrganization, role])
+
   const organizationLogo = useQuery({
-    enabled: role === USER_ROLES.organizationAdmin && Boolean(currentOrganization?.logo_path),
-    queryKey: ['pwa-organization-logo', currentOrganization?.logo_path],
-    queryFn: () => resolveCatalogImageUrl(currentOrganization?.logo_path),
+    enabled: Boolean(brandOrganization?.logo_path),
+    queryKey: ['pwa-organization-logo', brandOrganization?.logo_path],
+    queryFn: () => resolveCatalogImageUrl(brandOrganization?.logo_path),
     staleTime: 50 * 60 * 1000,
   })
+  const logoReady = !brandOrganization?.logo_path || organizationLogo.isFetched
+  const greetingName = user ? firstName(profile?.full_name) : null
 
-  const config = useMemo<PwaConfig>(() => {
-    if (role === USER_ROLES.organizationAdmin && currentOrganization) {
-      const organizationName = currentOrganization.name || 'The League'
-
-      return {
-        name: organizationName,
-        shortName: organizationName.length > 12 ? organizationName.slice(0, 12) : organizationName,
-        description: `${organizationName} admin workspace`,
-        startUrl: getTenantRoutePath('/admin', currentOrganization.slug),
-        scope: getTenantRoutePath('/', currentOrganization.slug),
-        iconUrl: organizationLogo.data ?? organizationFallbackIcon,
-      }
-    }
-
-    return {
-      name: 'Freedom Platform',
-      shortName: 'Freedom',
-      description: 'Freedom Platform owner workspace',
-      startUrl: getPlatformRoutePath('/'),
-      scope: '/',
-      iconUrl: freedomIcon,
-      appleIconUrl: freedomAppleIcon,
-      staticManifestUrl: '/manifest.webmanifest',
-    }
-  }, [currentOrganization, organizationLogo.data, role])
+  // Когда service worker начинает управлять страницей, переносим манифест клуба в его кеш.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onControllerChange = () => setControllerVersion((value) => value + 1)
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange)
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange)
+  }, [])
 
   useEffect(() => {
-    const manifestUrl = config.staticManifestUrl
-      ? config.staticManifestUrl
-      : URL.createObjectURL(
-          new Blob([JSON.stringify(buildManifest(config))], { type: 'application/manifest+json' }),
-        )
+    if (!brandOrganization) {
+      if (getCurrentAppHost().mode !== 'tenant') clearStoredBrand()
+      applyHeadTags({
+        name: 'Freedom Platform',
+        description: 'Freedom Platform — club management: tables, orders, shifts, cash desk and staff.',
+        manifestHref: '/manifest.webmanifest',
+        faviconHref: freedomFavicon,
+        appleIconHref: freedomAppleIcon,
+        imageHref: freedomIcon,
+      })
+      return
+    }
 
-    document.documentElement.lang = 'ru'
-    document.title = getDocumentTitle(config)
+    if (!logoReady) return
 
-    upsertLink('manifest', manifestUrl, 'application/manifest+json')
-    upsertLink('icon', config.iconUrl)
-    upsertLink('apple-touch-icon', config.appleIconUrl ?? config.iconUrl)
+    const name = brandOrganization.name || 'Freedom Platform'
+    const scope = getTenantRoutePath('/', brandOrganization.slug)
+    const description = `${name} — Freedom Platform`
+    let cancelled = false
+    let revoke = () => undefined as void
 
-    upsertMeta('application-name', config.name)
-    upsertMeta('apple-mobile-web-app-title', config.name)
-    upsertMeta('apple-mobile-web-app-capable', 'yes')
-    upsertMeta('mobile-web-app-capable', 'yes')
-    upsertMeta('apple-mobile-web-app-status-bar-style', 'default')
-    upsertMeta('theme-color', defaultThemeColor)
-    upsertMeta('description', config.description)
-    upsertMeta('og:title', config.name, 'property')
-    upsertMeta('og:description', config.description, 'property')
-    upsertMeta('og:image', config.iconUrl, 'property')
+    // Название клуба — сразу, иконки — как только будут нарисованы.
+    document.title = getDocumentTitle(name)
+
+    void applyOrganizationBrand({
+      key: `${brandOrganization.id}:${brandOrganization.logo_path ?? ''}:${name}`,
+      name,
+      shortName: name.length > 12 ? name.slice(0, 12).trim() : name,
+      description,
+      startUrl: scope,
+      scope,
+      logoUrl: organizationLogo.data ?? null,
+      greetingName,
+    })
+      .then((brand) => {
+        if (cancelled) {
+          brand.revoke()
+          return
+        }
+        revoke = brand.revoke
+        applyHeadTags({
+          name,
+          description,
+          manifestHref: brand.manifestHref,
+          faviconHref: brand.faviconHref ?? freedomFavicon,
+          appleIconHref: brand.appleIconHref ?? freedomAppleIcon,
+          imageHref: brand.appleIconHref ?? freedomIcon,
+        })
+      })
+      .catch(() => undefined)
 
     return () => {
-      if (!config.staticManifestUrl) URL.revokeObjectURL(manifestUrl)
+      cancelled = true
+      revoke()
     }
-  }, [config])
+  }, [brandOrganization, controllerVersion, greetingName, logoReady, organizationLogo.data])
 
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
 
-    navigator.serviceWorker
-      .register('/sw.js')
-      .then((registration) => {
-        void registration.update()
-        registration.waiting?.postMessage({ type: 'SKIP_WAITING' })
-      })
-      .catch(() => undefined)
+    // Регистрируем после загрузки страницы, чтобы не отнимать сеть у первого запуска.
+    const register = () => {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((registration) => {
+          registration.waiting?.postMessage({ type: 'SKIP_WAITING' })
+          // Установленное приложение может неделями не перезагружаться — проверяем обновления раз в час.
+          const interval = window.setInterval(() => void registration.update(), 60 * 60 * 1000)
+          window.addEventListener('pagehide', () => window.clearInterval(interval), { once: true })
+        })
+        .catch(() => undefined)
+    }
+
+    if (document.readyState === 'complete') register()
+    else window.addEventListener('load', register, { once: true })
   }, [])
 
   return null

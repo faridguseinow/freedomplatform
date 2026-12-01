@@ -40,6 +40,7 @@ import {
 } from '../../../lib/routing/appHost'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 import { toServerError } from '../../../lib/errors/serverErrors'
+import { inviteUser } from '../../auth/invite/inviteUser'
 
 const organizationSelect =
   'id,name,slug,description,logo_path,status,default_locale,timezone,currency_code,created_by,created_at,updated_at,archived_at'
@@ -119,7 +120,14 @@ const organizationSchema = z.object({
     .trim()
     .length(3, 'Код валюты должен содержать 3 символа.')
     .transform((value) => value.toUpperCase()),
-  admin_user_id: z.string().trim().uuid('Укажите UUID пользователя Auth.').optional().or(z.literal('')),
+  admin_email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Введите корректный email.')
+    .optional()
+    .or(z.literal('')),
+  admin_full_name: z.string().trim().optional(),
 })
 
 type OrganizationFormValues = z.input<typeof organizationSchema>
@@ -152,6 +160,7 @@ export function PlatformOrganizationsPage() {
   const [deletingOrganization, setDeletingOrganization] = useState<OrganizationRow | null>(null)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const organizationsQuery = useQuery({
     queryKey: ['platform', 'organizations'],
@@ -234,7 +243,8 @@ export function PlatformOrganizationsPage() {
       default_locale: 'az',
       timezone: 'Asia/Baku',
       currency_code: 'AZN',
-      admin_user_id: '',
+      admin_email: '',
+      admin_full_name: '',
     },
   })
 
@@ -263,7 +273,8 @@ export function PlatformOrganizationsPage() {
       default_locale: preferences.defaultLocale,
       timezone: preferences.defaultTimezone,
       currency_code: preferences.defaultCurrency,
-      admin_user_id: '',
+      admin_email: '',
+      admin_full_name: '',
     })
     setIsModalOpen(true)
   }
@@ -280,7 +291,8 @@ export function PlatformOrganizationsPage() {
       default_locale: organization.default_locale,
       timezone: organization.timezone,
       currency_code: organization.currency_code,
-      admin_user_id: '',
+      admin_email: '',
+      admin_full_name: '',
     })
     setIsModalOpen(true)
   }
@@ -301,7 +313,7 @@ export function PlatformOrganizationsPage() {
         default_locale: values.default_locale,
         timezone: values.timezone,
         currency_code: values.currency_code,
-        admin_user_id: values.admin_user_id || null,
+        admin_user_id: null,
       })
 
       if (error) {
@@ -438,6 +450,35 @@ export function PlatformOrganizationsPage() {
       } else {
         const createdOrganization = await createMutation.mutateAsync(values)
 
+        // The administrator gets an email to set a password and lands in the organization.
+        if (values.admin_email) {
+          try {
+            const invitation = await inviteUser({
+              email: values.admin_email,
+              fullName: values.admin_full_name,
+              organizationId: createdOrganization.id,
+              organizationSlug: createdOrganization.slug,
+            })
+            const { error: assignError } = await supabase.rpc('assign_organization_admin', {
+              target_organization_id: createdOrganization.id,
+              target_user_id: invitation.userId,
+            })
+            if (assignError) throw toServerError(assignError)
+            setNotice(
+              invitation.invited
+                ? t('platformInvite.sent', { email: values.admin_email })
+                : t('platformInvite.existingAssigned', { email: values.admin_email }),
+            )
+          } catch (inviteError) {
+            // The organization exists already; the admin can be invited again from "Users".
+            setNotice(
+              t('platformInvite.createdWithoutAdmin', {
+                error: inviteError instanceof Error ? inviteError.message : '',
+              }),
+            )
+          }
+        }
+
         if (logoFile) {
           const logoPath = await uploadOrganizationLogo({
             file: logoFile,
@@ -514,6 +555,20 @@ export function PlatformOrganizationsPage() {
           Создать организацию
         </Button>
       </header>
+
+      {notice ? (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-900">
+          <span className="min-w-0">{notice}</span>
+          <button
+            aria-label={t('filters.close')}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-100"
+            onClick={() => setNotice(null)}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       {organizationsQuery.isLoading ? (
         <SkeletonList />
@@ -681,7 +736,7 @@ export function PlatformOrganizationsPage() {
                   {editingOrganization ? 'Редактировать организацию' : 'Создать организацию'}
                 </h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">
-                  Администратор выбирается из уже созданных Supabase Auth пользователей.
+                  {editingOrganization ? t('platformInvite.editHint') : t('platformInvite.createHint')}
                 </p>
               </div>
               <ModalCloseButton
@@ -741,13 +796,28 @@ export function PlatformOrganizationsPage() {
                 />
                 <Input id="logo_path" label="Путь логотипа" {...register('logo_path')} />
               </div>
-              <Input
-                error={errors.admin_user_id?.message}
-                id="admin_user_id"
-                label="UUID администратора"
-                {...register('admin_user_id')}
-                disabled={Boolean(editingOrganization)}
-              />
+              {!editingOrganization ? (
+                <fieldset className="grid gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:col-span-2 sm:grid-cols-2">
+                  <legend className="px-1 text-sm font-semibold text-slate-900">{t('platformInvite.adminSection')}</legend>
+                  <Input
+                    autoComplete="off"
+                    error={errors.admin_email?.message}
+                    id="admin_email"
+                    inputMode="email"
+                    label={t('platformInvite.adminEmail')}
+                    placeholder="admin@company.com"
+                    type="email"
+                    {...register('admin_email')}
+                  />
+                  <Input
+                    autoComplete="off"
+                    id="admin_full_name"
+                    label={t('platformInvite.adminName')}
+                    {...register('admin_full_name')}
+                  />
+                  <p className="text-xs leading-5 text-slate-600 sm:col-span-2">{t('platformInvite.adminHint')}</p>
+                </fieldset>
+              ) : null}
               <label className="grid gap-1.5 text-sm font-medium text-slate-700">
                 <span>Язык</span>
                 <select
