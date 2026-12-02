@@ -633,7 +633,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const signOut = useCallback(async () => {
     setIsLoading(true)
-    await supabase.auth.signOut()
+    // Только это устройство. По умолчанию Supabase выходит «глобально» — со всех устройств
+    // аккаунта сразу, и человека выкидывало на телефоне, планшете и кассе, стоило выйти где-то одном.
+    await supabase.auth.signOut({ scope: 'local' })
     setSession(null)
     clearAccess()
     setAuthError(null)

@@ -351,6 +351,12 @@ export function AppRouter() {
             <Route element={<CanonicalHostRedirect area="platform" />} path="/platform/*" />
             <Route element={<ProtectedRoute />}>
               <Route element={<PlatformAdminRoute />}>{platformRoutes('/')}</Route>
+              {/* Клубы — внутри админки платформы, в той же сессии: без нового входа. */}
+              <Route element={<RoleRoute allowedRoles={[USER_ROLES.platformOwner]} />}>
+                {organizationRoutes('/o/:organizationSlug')}
+                <Route element={<LegacyOrganizationRedirect area="admin" />} path="/admin/*" />
+                <Route element={<LegacyOrganizationRedirect area="employee" />} path="/employee/*" />
+              </Route>
             </Route>
           </>
         ) : null}

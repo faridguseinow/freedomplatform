@@ -35,6 +35,7 @@ import { loadPlatformPreferences } from '../platformPreferences'
 import {
   getOrganizationProductionUrl,
   getOrganizationUrl,
+  getOrganizationViewUrl,
   getPlatformRoutePath,
   isValidOrganizationSlug,
 } from '../../../lib/routing/appHost'
@@ -638,14 +639,14 @@ export function PlatformOrganizationsPage() {
                     <>
                       <a
                         className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
-                        href={getOrganizationUrl(organization.slug, '/admin')}
+                        href={getOrganizationViewUrl(organization.slug, '/admin')}
                       >
                         <ShieldCheck aria-hidden="true" className="size-4" />
                         Админка
                       </a>
                       <a
                         className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 px-4 py-2 text-sm font-medium text-cyan-800 transition-colors hover:bg-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2"
-                        href={getOrganizationUrl(organization.slug, '/employee')}
+                        href={getOrganizationViewUrl(organization.slug, '/employee')}
                       >
                         <BriefcaseBusiness aria-hidden="true" className="size-4" />
                         Сотрудник

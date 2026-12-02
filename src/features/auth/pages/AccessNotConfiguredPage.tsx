@@ -1,11 +1,13 @@
-import { AlertTriangle, LogOut } from 'lucide-react'
+import { AlertTriangle, LogOut, RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
 import { useAuth } from '../../../hooks/useAuth'
+import { useI18n } from '../../../lib/i18n/I18nContext'
 
 export function AccessNotConfiguredPage() {
   const navigate = useNavigate()
   const { authError, signOut } = useAuth()
+  const { t } = useI18n()
 
   const handleSignOut = async () => {
     await signOut()
@@ -25,6 +27,13 @@ export function AccessNotConfiguredPage() {
               'Ваш аккаунт создан, но доступ к организации еще не настроен. Обратитесь к владельцу Freedom Platform.'}
           </p>
         </div>
+        {authError ? (
+          // Сбой сети или сервера при проверке доступа — сессия цела, достаточно повторить.
+          <Button className="w-full" onClick={() => window.location.reload()} type="button">
+            <RefreshCw aria-hidden="true" className="size-4" />
+            {t('auth.retry')}
+          </Button>
+        ) : null}
         <Button className="w-full" onClick={handleSignOut} type="button" variant="secondary">
           <LogOut aria-hidden="true" className="size-4" />
           Выйти

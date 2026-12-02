@@ -103,13 +103,31 @@ export const getRouteOrganizationSlug = (routeSlug?: string | null): string | nu
   return host.mode === 'tenant' ? host.slug : routeSlug ?? null
 }
 
+/**
+ * Владелец платформы открывает клуб прямо в admin.freedomplatform.cc — по пути /o/<slug>/…,
+ * в той же сессии (без нового входа, пароля и кода). На адресе клуба префикса нет.
+ */
+export const PLATFORM_ORGANIZATION_PREFIX = '/o'
+
+export const getOrganizationPathPrefix = (slug: string): string =>
+  getCurrentAppHost().mode === 'platform-admin' ? `${PLATFORM_ORGANIZATION_PREFIX}/${slug}` : `/${slug}`
+
 export const getTenantRoutePath = (path: string, slug?: string | null): string => {
   const normalizedPath = normalizePath(path)
   const host = getCurrentAppHost()
 
   if (host.mode === 'tenant') return normalizedPath
   if (!slug) return normalizedPath
-  return normalizedPath === '/' ? `/${slug}` : `/${slug}${normalizedPath}`
+  const prefix = getOrganizationPathPrefix(slug)
+  return normalizedPath === '/' ? prefix : `${prefix}${normalizedPath}`
+}
+
+/** Ссылка «открыть клуб» для владельца: в админке платформы — внутри неё, без повторного входа. */
+export function getOrganizationViewUrl(slug: string, path = '/'): string {
+  if (getCurrentAppHost().mode === 'platform-admin') {
+    return getTenantRoutePath(path, slug.trim().toLowerCase())
+  }
+  return getOrganizationUrl(slug, path)
 }
 
 export const getPlatformRoutePath = (path = '/'): string => {

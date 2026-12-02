@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { FullPageLoader } from '../../components/common/StateView'
 import { useAuth } from '../../hooks/useAuth'
+import { getTenantRoutePath } from '../../lib/routing/appHost'
 
 type LegacyOrganizationRedirectProps = {
   area: 'admin' | 'employee'
@@ -23,7 +24,7 @@ export function LegacyOrganizationRedirect({ area }: LegacyOrganizationRedirectP
   return (
     <Navigate
       replace
-      to={`/${currentOrganization.slug}/${area}${suffix}${location.search}${location.hash}`}
+      to={`${getTenantRoutePath(`/${area}${suffix}`, currentOrganization.slug)}${location.search}${location.hash}`}
     />
   )
 }

@@ -217,8 +217,14 @@ export function EmployeeWorkspacePage() {
   const currentShiftQuery = useCurrentEmployeeShift(organizationId)
   const canObserveWithoutShift =
     role === USER_ROLES.organizationAdmin || role === USER_ROLES.platformOwner
-  const isWorkspaceReadOnly =
-    !currentShiftQuery.isLoading && !currentShiftQuery.data?.shift && canObserveWithoutShift
+  // Владелец платформы смотрит рабочее место клуба, но ничего не меняет.
+  // Админ клуба может работать и без своей смены (например, сделать за сотрудника) —
+  // его действия идут в открытую смену клуба и записываются в журнал действий.
+  const isWorkspaceReadOnly = role === USER_ROLES.platformOwner
+  const isAdminActingWithoutShift =
+    role === USER_ROLES.organizationAdmin && !currentShiftQuery.isLoading && !currentShiftQuery.data?.shift
+  // Завершать сессии по таймеру — дело того, кто на смене, чтобы не делать это дважды.
+  const canAutoCompleteSessions = !isWorkspaceReadOnly && Boolean(currentShiftQuery.data?.shift)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [pickerTab, setPickerTab] = useState<PickerTab>('products')
   const [paymentChoiceOrderId, setPaymentChoiceOrderId] = useState<string | null>(null)
@@ -473,7 +479,7 @@ export function EmployeeWorkspacePage() {
             )
           })
         }
-        if (isWorkspaceReadOnly) continue
+        if (!canAutoCompleteSessions) continue
         if (autoCompletingSessionsRef.current.has(sessionId)) continue
         autoCompletingSessionsRef.current.add(sessionId)
         window.queueMicrotask(() => {
@@ -482,7 +488,7 @@ export function EmployeeWorkspacePage() {
       }
     }
     sessionLimitCheckRef.current()
-  }, [isWorkspaceReadOnly, orderMutations.completeSession, places, runAction])
+  }, [canAutoCompleteSessions, orderMutations.completeSession, places, runAction])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => sessionLimitCheckRef.current(), 1000)
@@ -562,12 +568,7 @@ export function EmployeeWorkspacePage() {
 
   const createOrderForPlace = (place: EmployeeWorkspacePlaceRow) =>
     runAction(async () => {
-      if (!currentShiftQuery.data?.shift) {
-        if (role === 'organization_admin') {
-          // Admins can view workspace without opening a shift, but should not create orders.
-          setError('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
-          return
-        }
+      if (!currentShiftQuery.data?.shift && role === USER_ROLES.employee) {
         throw new Error('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
       }
       const order = await orderMutations.createOrder.mutateAsync({ placeId: place.id })
@@ -576,11 +577,7 @@ export function EmployeeWorkspacePage() {
 
   const startSessionForOrder = (place: EmployeeWorkspacePlaceRow, orderId: string, plannedMinutes?: number | null) =>
     runAction(async () => {
-      if (!currentShiftQuery.data?.shift) {
-        if (role === 'organization_admin') {
-          setError('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
-          return
-        }
+      if (!currentShiftQuery.data?.shift && role === USER_ROLES.employee) {
         throw new Error('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
       }
       await orderMutations.startSession.mutateAsync({
@@ -897,11 +894,7 @@ export function EmployeeWorkspacePage() {
 
   const createOrderWithoutPlace = () =>
     runAction(async () => {
-      if (!currentShiftQuery.data?.shift) {
-        if (role === 'organization_admin') {
-          setError('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
-          return
-        }
+      if (!currentShiftQuery.data?.shift && role === USER_ROLES.employee) {
         throw new Error('Смена не открыта. Откройте смену, чтобы начать работу с заказами.')
       }
       const order = await orderMutations.createOrder.mutateAsync({})
@@ -993,7 +986,7 @@ export function EmployeeWorkspacePage() {
           <div className="min-w-0">
             <p className="font-semibold">{t('Режим просмотра')}</p>
             <p className="mt-1 text-xs leading-5 text-cyan-800">
-              {t('Вы просматриваете рабочие места без смены. Действия с заказами, сессиями и оплатами отключены.')}
+              {t('workspace.ownerViewText')}
             </p>
           </div>
           <Link
@@ -1003,6 +996,12 @@ export function EmployeeWorkspacePage() {
             <ArrowLeft aria-hidden="true" className="size-4" />
             {t('В админку')}
           </Link>
+        </div>
+      ) : null}
+      {isAdminActingWithoutShift ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p className="font-semibold">{t('workspace.adminActingTitle')}</p>
+          <p className="mt-1 text-xs leading-5 text-amber-800">{t('workspace.adminActingText')}</p>
         </div>
       ) : null}
 

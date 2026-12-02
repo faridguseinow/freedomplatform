@@ -1491,5 +1491,9 @@
   "platformMail.statusClicked": "Перешли по ссылке",
   "platformMail.statusBounced": "Не доставлено",
   "platformMail.statusComplained": "Отмечено как спам",
-  "platformMail.statusFailed": "Ошибка отправки"
+  "platformMail.statusFailed": "Ошибка отправки",
+  "auth.retry": "Повторить",
+  "workspace.ownerViewText": "Вы смотрите рабочее место клуба как владелец платформы. Изменять заказы, сессии и оплаты отсюда нельзя.",
+  "workspace.adminActingTitle": "Вы работаете как администратор",
+  "workspace.adminActingText": "Можно делать всё, что делает сотрудник: заказы, сессии, оплаты. Каждое действие записывается в журнал действий от вашего имени и попадает в открытую смену клуба."
 }

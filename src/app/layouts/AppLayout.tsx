@@ -16,6 +16,7 @@ import { employeeHelpPath, pageTitles, type NavItem } from '../router/routes'
 import {
   getCurrentAppHost,
   getPlatformAdminUrl,
+  getOrganizationPathPrefix,
   getTenantRoutePath,
 } from '../../lib/routing/appHost'
 import { SkeletonList } from '../../components/ui/Skeleton'
@@ -68,13 +69,14 @@ export function AppLayout({ fullWidthContent = false, hideHeader = false, navIte
   const [isDebtNamesOpen, setIsDebtNamesOpen] = useState(false)
 
   const host = getCurrentAppHost()
+  const organizationPrefix = currentOrganization ? getOrganizationPathPrefix(currentOrganization.slug) : null
   const normalizedPath =
-    host.mode === 'platform-admin'
+    organizationPrefix && location.pathname.startsWith(`${organizationPrefix}/`)
+      ? location.pathname.slice(organizationPrefix.length)
+      : host.mode === 'platform-admin'
       ? location.pathname === '/'
         ? '/platform'
         : `/platform${location.pathname}`
-      : currentOrganization && location.pathname.startsWith(`/${currentOrganization.slug}/`)
-      ? location.pathname.replace(`/${currentOrganization.slug}`, '')
       : location.pathname
   const currentTitle =
     pageTitles.find((item) => item.path === normalizedPath)?.label ?? productArea

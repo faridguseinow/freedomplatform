@@ -1491,5 +1491,9 @@
   "platformMail.statusClicked": "Keçidə basılıb",
   "platformMail.statusBounced": "Çatdırılmayıb",
   "platformMail.statusComplained": "Spam kimi qeyd edilib",
-  "platformMail.statusFailed": "Göndərmə xətası"
+  "platformMail.statusFailed": "Göndərmə xətası",
+  "auth.retry": "Yenidən cəhd et",
+  "workspace.ownerViewText": "Klubun iş yerinə platforma sahibi kimi baxırsınız. Buradan sifarişləri, sessiyaları və ödənişləri dəyişmək olmaz.",
+  "workspace.adminActingTitle": "Administrator kimi işləyirsiniz",
+  "workspace.adminActingText": "Əməkdaşın etdiyi hər şeyi edə bilərsiniz: sifarişlər, sessiyalar, ödənişlər. Hər əməliyyat sizin adınızdan əməliyyatlar jurnalına yazılır və klubun açıq növbəsinə düşür."
 }

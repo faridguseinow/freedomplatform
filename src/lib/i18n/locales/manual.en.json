@@ -1107,5 +1107,9 @@
   "platformMail.statusClicked": "Link clicked",
   "platformMail.statusBounced": "Not delivered",
   "platformMail.statusComplained": "Marked as spam",
-  "platformMail.statusFailed": "Send failed"
+  "platformMail.statusFailed": "Send failed",
+  "auth.retry": "Try again",
+  "workspace.ownerViewText": "You are viewing the club workspace as the platform owner. Orders, sessions and payments cannot be changed from here.",
+  "workspace.adminActingTitle": "You are working as an administrator",
+  "workspace.adminActingText": "You can do everything an employee does: orders, sessions, payments. Each action is recorded in the activity log under your name and goes into the club's open shift."
 }
