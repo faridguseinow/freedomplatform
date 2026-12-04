@@ -1321,6 +1321,25 @@ export type AuthenticatedUserContext = {
   availableOrganizations: OrganizationRow[]
 }
 
+/** Акции на места с таймером (supabase/migrations/202612040002_place_promotions.sql). */
+export type PromotionTableRow = {
+  id: string
+  organization_id: string
+  name: string
+  discount_type: 'percent' | 'fixed_rate'
+  discount_value: number
+  start_time: string
+  end_time: string
+  days_of_week: number[]
+  starts_on: string | null
+  ends_on: string | null
+  place_ids: string[]
+  is_active: boolean
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 type TableDefinition<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row
   Insert: Insert
@@ -1342,6 +1361,7 @@ export type Database = {
         Partial<Omit<OrganizationRow, 'id' | 'created_by' | 'created_at'>>
       >
       platform_emails: TableDefinition<PlatformEmailRow>
+      promotions: TableDefinition<PromotionTableRow>
       platform_user_roles: TableDefinition<
         PlatformUserRoleRow,
         PlatformUserRoleRow,

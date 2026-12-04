@@ -79,6 +79,11 @@ const AdminInventoryProductPage = lazy(() =>
     default: module.AdminInventoryProductPage,
   })),
 )
+const AdminPromotionsPage = lazy(() =>
+  import('../../features/organization/pages/AdminPromotionsPage').then((module) => ({
+    default: module.AdminPromotionsPage,
+  })),
+)
 const AdminCombosPage = lazy(() =>
   import('../../features/organization/pages/AdminCombosPage').then((module) => ({
     default: module.AdminCombosPage,
@@ -289,6 +294,7 @@ const organizationRoutes = (rootPath: string) => (
           <Route element={lazyPage(<AdminInventoryDocumentsPage />)} path="inventory/documents" />
           <Route element={lazyPage(<AdminInventoryProductPage />)} path="inventory/products/:productId" />
           <Route element={lazyPage(<AdminCombosPage />)} path="combos" />
+          <Route element={lazyPage(<AdminPromotionsPage />)} path="promotions" />
           <Route element={lazyPage(<AdminOrdersPage />)} path="orders" />
           <Route element={lazyPage(<AdminOrderDetailPage />)} path="orders/:orderId" />
           <Route element={lazyPage(<AdminDebtsPage />)} path="debts" />

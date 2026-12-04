@@ -119,6 +119,7 @@ const sectionLabels: Record<string, string> = {
   '/admin/inventory': 'Склад',
   '/admin/inventory/documents': 'Документы склада',
   '/admin/combos': 'Комбо',
+  '/admin/promotions': 'promotions.nav',
   '/admin/orders': 'Заказы',
   '/admin/debts': 'Долги',
   '/admin/adjustment-requests': 'Исправления',
@@ -148,6 +149,9 @@ const actionLabels: Record<string, string> = {
   'adjustment.rejected': 'отклонил исправление',
   'session.started': 'запустил сессию',
   'session.completed': 'завершил сессию',
+  'promotion.created': 'activity.action.promotionCreated',
+  'promotion.updated': 'activity.action.promotionUpdated',
+  'promotion.deleted': 'activity.action.promotionDeleted',
   'session.paused': 'activity.action.sessionPaused',
   'session.resumed': 'activity.action.sessionResumed',
   'session.plan_extended': 'activity.action.sessionPlanExtended',
@@ -221,12 +225,13 @@ const entityLabels: Record<string, string> = {
   platform_share_payment: 'платёж платформе',
   product: 'товар',
   place: 'activity.entity.place',
+  promotion: 'activity.entity.promotion',
   organization: 'организация',
 }
 
 function getActivityCategory(action: string, source: ActivityEvent['source']): ActivityCategory {
   if (source === 'finance' || action.startsWith('finance.')) return 'finance'
-  if (action.startsWith('place.')) return 'places'
+  if (action.startsWith('place.') || action.startsWith('promotion.')) return 'places'
   if (action.startsWith('order.') || action.startsWith('adjustment.')) return 'orders'
   if (action.startsWith('payment.') || action.startsWith('debt.')) return 'payments'
   if (action.startsWith('session.')) return 'sessions'

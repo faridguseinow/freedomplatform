@@ -4,6 +4,7 @@ import { useNow } from '../../../hooks/useNow'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import type { EmployeeWorkspacePlaceRow } from '../../../lib/supabase/database.types'
 import { cn } from '../../../lib/utils/cn'
+import { useSessionPromotions } from '../../organization/promotions/promotionsApi'
 import {
   calculateCurrentSessionAmount,
   formatAzn,
@@ -34,6 +35,7 @@ export const LiveSessionTimeBox = memo(function LiveSessionTimeBox({
 }: LiveSessionTimeBoxProps) {
   const { t } = useI18n()
   const nowMs = useNow(true)
+  const sessionPromotions = useSessionPromotions()
   const hasComboGiftTime = comboGiftMinutes > 0
   const graceNotice = getSessionGraceNotice(place, nowMs)
   const limitInfo = getSessionLimitInfo(place, nowMs)
@@ -61,7 +63,7 @@ export const LiveSessionTimeBox = memo(function LiveSessionTimeBox({
       <div className="mt-0.5 hidden text-xs tabular-nums md:block">
         {hasComboGiftTime ? `${t('session.elapsed', { time: formatTimedSessionElapsed(place, nowMs) })} · ` : null}
         {isSessionPaused ? t('session.paused') : t('session.currentAmount')}:{' '}
-        {formatAzn(calculateCurrentSessionAmount(place, nowMs, comboGiftMinutes))}
+        {formatAzn(calculateCurrentSessionAmount(place, nowMs, comboGiftMinutes, sessionPromotions.forPlace(place.id)))}
       </div>
       {graceNotice ? (
         <div className="mt-0.5 hidden text-xs font-semibold text-orange-700 md:block">
@@ -108,9 +110,10 @@ export const LivePlaceTotal = memo(function LivePlaceTotal({
   place: EmployeeWorkspacePlaceRow
 }) {
   const nowMs = useNow(Boolean(place.active_session_id))
+  const sessionPromotions = useSessionPromotions()
   return (
     <span className={cn('tabular-nums', className)}>
-      {formatAzn((place.active_order_total ?? 0) + calculateCurrentSessionAmount(place, nowMs))}
+      {formatAzn((place.active_order_total ?? 0) + calculateCurrentSessionAmount(place, nowMs, 0, sessionPromotions.forPlace(place.id)))}
     </span>
   )
 })

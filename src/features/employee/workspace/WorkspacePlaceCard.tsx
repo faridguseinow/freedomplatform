@@ -5,6 +5,8 @@ import { useNow } from '../../../hooks/useNow'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import type { EmployeeWorkspacePlaceRow } from '../../../lib/supabase/database.types'
 import { cn } from '../../../lib/utils/cn'
+import { PromotionBadge } from '../../organization/promotions/PromotionBadge'
+import { useSessionPromotions } from '../../organization/promotions/promotionsApi'
 import { isTablePlace } from '../../places/workspaceLayout'
 import {
   formatVipEquipmentSummary,
@@ -60,7 +62,9 @@ export const WorkspacePlaceCard = memo(function WorkspacePlaceCard({
       ? place.active_order_opened_at
       : null
   const nowMs = useNow(Boolean(occupancyStartedAt))
-  const sessionAmount = calculateCurrentSessionAmount(place, nowMs, comboGiftMinutes)
+  const sessionPromotions = useSessionPromotions()
+  const sessionAmount = calculateCurrentSessionAmount(place, nowMs, comboGiftMinutes, sessionPromotions.forPlace(place.id))
+  const activePromotion = sessionPromotions.activeNow(place.id, place.active_session_hourly_rate, nowMs)
   const sessionGraceNotice = getSessionGraceNotice(place, nowMs)
   const sessionLimitInfo = getSessionLimitInfo(place, nowMs)
   const vipEquipmentSummary = isVipEquipmentPlace(place) ? formatVipEquipmentSummary(place) : null
@@ -106,6 +110,7 @@ export const WorkspacePlaceCard = memo(function WorkspacePlaceCard({
         </div>
 
         <div className="grid gap-0.5 text-[11px] leading-4 text-slate-600 sm:text-xs">
+          {activePromotion ? <PromotionBadge promotion={activePromotion} /> : null}
           {vipEquipmentSummary ? (
             <span className="font-semibold text-emerald-800">{vipEquipmentSummary}</span>
           ) : null}

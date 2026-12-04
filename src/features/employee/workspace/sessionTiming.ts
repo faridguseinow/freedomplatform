@@ -1,10 +1,18 @@
 import type { EmployeeWorkspacePlaceRow } from '../../../lib/supabase/database.types'
 import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
+import { BILLING_GRACE_MINUTES, calculateBillableMinutes, calculatePromotedAmount, type PromotionRule } from './billing'
+
+export { BILLING_GRACE_MINUTES, calculateBillableMinutes, calculateSessionPrice } from './billing'
+
+/** Акции места и часовой пояс клуба — чтобы цена на экране совпала с чеком. */
+export type SessionPromotionContext = {
+  placePromotions: readonly PromotionRule[]
+  timeZone: string
+}
 
 /** Расчёт времени и стоимости сессий рабочего места (чистые функции, без React). */
 
-export const BILLING_GRACE_MINUTES = 10
 export const SESSION_LIMIT_WARNING_MINUTES = 10
 export const formatElapsed = (startedAt: string | null, nowMs: number) => {
   if (!startedAt) return '00:00'
@@ -58,15 +66,26 @@ export const calculateCurrentSessionAmount = (
   place: EmployeeWorkspacePlaceRow,
   nowMs: number,
   includedMinutes = 0,
+  promotions?: SessionPromotionContext | null,
 ) => {
   if (!place.active_session_started_at || !place.active_session_hourly_rate) return 0
   const actualMinutes = Math.max(1, Math.ceil(getTimedSessionElapsedMs(place, nowMs) / 60_000))
-  const minimum = place.active_session_minimum_minutes ?? 60
-  const step = place.active_session_billing_step_minutes ?? 30
-  const billable =
-    actualMinutes <= minimum + BILLING_GRACE_MINUTES
-      ? minimum
-      : minimum + Math.ceil((actualMinutes - minimum - BILLING_GRACE_MINUTES) / step) * step
+  const billable = calculateBillableMinutes({
+    actualMinutes,
+    minimum: place.active_session_minimum_minutes ?? 60,
+    step: place.active_session_billing_step_minutes ?? 30,
+    plannedMinutes: place.active_session_planned_minutes,
+  })
+  if (promotions?.placePromotions.length) {
+    return calculatePromotedAmount({
+      baseRate: place.active_session_hourly_rate,
+      billableMinutes: billable,
+      fromMinute: Math.min(billable, Math.max(0, Math.ceil(includedMinutes))),
+      placePromotions: promotions.placePromotions,
+      startedAtMs: new Date(place.active_session_started_at).getTime(),
+      timeZone: promotions.timeZone,
+    })
+  }
   const chargeableMinutes = Math.max(0, billable - includedMinutes)
   return (place.active_session_hourly_rate * chargeableMinutes) / 60
 }

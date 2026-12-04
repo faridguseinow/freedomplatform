@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { memo, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { TariffExplainer } from '../components/TariffExplainer'
 import { z } from 'zod'
 import { PlaceIcon } from '../../../components/common/PlaceIcon'
 import { EmptyState } from '../../../components/common/EmptyState'
@@ -196,6 +197,9 @@ export function AdminPlacesPage() {
   const selectedType = useWatch({ control, name: 'type' })
   const watchedName = useWatch({ control, name: 'name' })
   const watchedStatus = useWatch({ control, name: 'status' })
+  const watchedHourlyRate = useWatch({ control, name: 'hourly_rate' })
+  const watchedMinimumMinutes = useWatch({ control, name: 'minimum_minutes' })
+  const watchedStepMinutes = useWatch({ control, name: 'billing_step_minutes' })
   const places = useMemo(() => placesQuery.data ?? [], [placesQuery.data])
   const workspacePlaces = useMemo(
     () => places.filter((place) => place.status === 'active'),
@@ -807,6 +811,13 @@ export function AdminPlacesPage() {
                   <Input error={errors.minimum_minutes?.message} id="minimum_minutes" label="Минимум минут" min={1} type="number" {...register('minimum_minutes', { valueAsNumber: true })} />
                   <Input error={errors.billing_step_minutes?.message} id="billing_step_minutes" label="Шаг расчета" min={1} type="number" {...register('billing_step_minutes', { valueAsNumber: true })} />
                 </div>
+              ) : null}
+              {hasTimer ? (
+                <TariffExplainer
+                  hourlyRate={Number(watchedHourlyRate)}
+                  minimumMinutes={Number(watchedMinimumMinutes)}
+                  stepMinutes={Number(watchedStepMinutes)}
+                />
               ) : null}
             </fieldset>
 

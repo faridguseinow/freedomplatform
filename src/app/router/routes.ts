@@ -1,5 +1,6 @@
 import {
   Activity,
+  BadgePercent,
   BriefcaseBusiness,
   Building2,
   CircleHelp,
@@ -107,6 +108,12 @@ export const adminNavItems: NavItem[] = [
     label: 'Комбо',
     path: '/admin/combos',
     icon: Gift,
+    mobile: false,
+  },
+  {
+    label: 'promotions.nav',
+    path: '/admin/promotions',
+    icon: BadgePercent,
     mobile: false,
   },
   {

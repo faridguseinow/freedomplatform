@@ -14,8 +14,9 @@ import { useEmployeeOrderItems, useEmployeeWorkspaceData } from '../../orders/em
 import { registerPlaces } from '../../places/placeIconRegistry'
 import { useAdminShiftDetail, useAdminShifts } from '../../shifts/shiftsApi'
 import { SkeletonCardGrid, SkeletonList } from '../../../components/ui/Skeleton'
+import { calculateCurrentSessionAmount } from '../../employee/workspace/sessionTiming'
+import { useSessionPromotions } from '../promotions/promotionsApi'
 
-const BILLING_GRACE_MINUTES = 10
 const LIVE_REFRESH_INTERVAL = 15_000
 
 const placeTypeLabel: Record<PlaceType, string> = {
@@ -70,21 +71,6 @@ const formatElapsed = (
   return t('common.durationMinutes', { minutes })
 }
 
-const calculateCurrentSessionAmount = (place: EmployeeWorkspacePlaceRow, nowMs: number) => {
-  if (!place.active_session_started_at || !place.active_session_hourly_rate) return 0
-  const actualMinutes = Math.max(
-    1,
-    Math.ceil((nowMs - new Date(place.active_session_started_at).getTime()) / 60_000),
-  )
-  const minimum = place.active_session_minimum_minutes ?? 60
-  const step = place.active_session_billing_step_minutes ?? 30
-  const billable =
-    actualMinutes <= minimum + BILLING_GRACE_MINUTES
-      ? minimum
-      : minimum + Math.ceil((actualMinutes - minimum - BILLING_GRACE_MINUTES) / step) * step
-  return (place.active_session_hourly_rate * billable) / 60
-}
-
 const getPlaceStatus = (place: EmployeeWorkspacePlaceRow) =>
   place.active_order_status === 'waiting_payment' ? 'Ожидает оплату' : 'Занято'
 
@@ -109,6 +95,7 @@ export function AdminLiveMonitorPage() {
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const sessionPromotions = useSessionPromotions()
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNowMs(Date.now()), 30_000)
@@ -231,7 +218,7 @@ export function AdminLiveMonitorPage() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {occupiedPlaces.map((place) => {
               const status = getPlaceStatus(place)
-              const sessionAmount = calculateCurrentSessionAmount(place, nowMs)
+              const sessionAmount = calculateCurrentSessionAmount(place, nowMs, 0, sessionPromotions.forPlace(place.id))
               const occupancyStartedAt = place.active_session_started_at ?? place.active_order_opened_at
               const total = (place.active_order_total ?? 0) + sessionAmount
 
@@ -411,7 +398,7 @@ export function AdminLiveMonitorPage() {
                   <p className="mt-1 font-semibold text-slate-950">
                     {formatAzn(
                       selectedPlace
-                        ? (selectedPlace.active_order_total ?? 0) + calculateCurrentSessionAmount(selectedPlace, nowMs)
+                        ? (selectedPlace.active_order_total ?? 0) + calculateCurrentSessionAmount(selectedPlace, nowMs, 0, sessionPromotions.forPlace(selectedPlace.id))
                         : selectedOrder?.total_amount,
                     )}
                   </p>

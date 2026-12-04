@@ -83,6 +83,9 @@ const getOrganizationSlugFromLocation = () => {
   return null
 }
 
+/** Повторы загрузки доступа при временном сбое: сразу, через 1,5 с, 4 с и 8 с. */
+const ACCESS_RETRY_DELAYS_MS = [0, 1500, 4000, 8000]
+
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<ProfileRow | null>(null)
@@ -101,6 +104,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const mfaStatusRef = useRef<MfaStatus>('not-required')
   const currentUserIdRef = useRef<string | null>(null)
   const demoSignInRef = useRef(false)
+  // Сбой сети или сервера при загрузке доступа — не причина выкидывать человека из системы.
+  const transientAccessErrorRef = useRef(false)
+  const lastAccessRef = useRef<{ userId: string; context: AccessContext } | null>(null)
 
   useEffect(() => {
     currentUserIdRef.current = session?.user.id ?? null
@@ -118,6 +124,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   const applyAccessContext = useCallback((context: AccessContext | null) => {
+    if (context?.profile) {
+      lastAccessRef.current = { userId: context.profile.id, context }
+    }
     if (!context) {
       setProfile(null)
       setRole(null)
@@ -142,6 +151,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   const loadOrganizationAccess = useCallback(async (userId: string) => {
+    transientAccessErrorRef.current = false
     const { data: nextProfile, error: profileLoadError } = await supabase
       .from('profiles')
       .select(profileSelect)
@@ -149,6 +159,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .maybeSingle()
 
     if (profileLoadError) {
+      transientAccessErrorRef.current = true
       setAuthError('Не удалось загрузить профиль пользователя.')
       return null
     }
@@ -173,6 +184,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .maybeSingle()
 
     if (platformRoleError) {
+      transientAccessErrorRef.current = true
       setAuthError('Не удалось проверить глобальную роль пользователя.')
       return null
     }
@@ -185,6 +197,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         .order('created_at', { ascending: true })
 
       if (organizationsError) {
+        transientAccessErrorRef.current = true
         setAuthError('Не удалось загрузить организации платформы.')
         return null
       }
@@ -213,6 +226,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .order('created_at', { ascending: true })
 
     if (membershipsError) {
+      transientAccessErrorRef.current = true
       setAuthError('Не удалось загрузить доступ к организациям.')
       return null
     }
@@ -230,6 +244,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .eq('status', 'active')
 
     if (organizationsError) {
+      transientAccessErrorRef.current = true
       setAuthError('Не удалось загрузить активные организации.')
       return null
     }
@@ -298,7 +313,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return null
       }
 
-      return loadOrganizationAccess(userId)
+      // Временный сбой (сеть, сервер) — пробуем ещё несколько раз, а если не вышло,
+      // оставляем прежний доступ этого же человека вместо экрана ошибки.
+      for (const delayMs of ACCESS_RETRY_DELAYS_MS) {
+        if (delayMs) await new Promise((resolve) => window.setTimeout(resolve, delayMs))
+        const context = await loadOrganizationAccess(userId)
+        if (context || !transientAccessErrorRef.current) return context
+      }
+      const previous = lastAccessRef.current
+      if (previous?.userId === userId) {
+        setAuthError(null)
+        return previous.context
+      }
+      return null
     },
     [loadOrganizationAccess, updateMfaStatus],
   )
@@ -401,6 +428,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       void (async () => {
         if (event === 'SIGNED_OUT' || !nextSession?.user) {
+          lastAccessRef.current = null
           setSession(null)
           currentUserIdRef.current = null
           clearAccess()
@@ -418,12 +446,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const currentUserId = currentUserIdRef.current
         const nextUserId = nextSession.user.id
         currentUserIdRef.current = nextUserId
+        // Обновление токена (раз в час и при возврате в приложение) доступ не меняет —
+        // перезагружать его незачем: любой сбой сети в этот момент выглядел как «вылет».
+        const isRoutineRefresh =
+          (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') &&
+          currentUserId === nextUserId &&
+          lastAccessRef.current?.userId === nextUserId
         const shouldReloadAccess =
-          event === 'SIGNED_IN' ||
-          event === 'INITIAL_SESSION' ||
-          event === 'TOKEN_REFRESHED' ||
-          event === 'MFA_CHALLENGE_VERIFIED' ||
-          currentUserId !== nextUserId
+          !isRoutineRefresh &&
+          (event === 'SIGNED_IN' ||
+            event === 'INITIAL_SESSION' ||
+            event === 'TOKEN_REFRESHED' ||
+            event === 'MFA_CHALLENGE_VERIFIED' ||
+            currentUserId !== nextUserId)
 
         if (!shouldReloadAccess) {
           return

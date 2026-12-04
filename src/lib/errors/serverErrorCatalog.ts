@@ -344,6 +344,8 @@ export const SERVER_ERROR_EXACT: Record<string, string> = {
   "This platform payment period overlaps an existing payment.": "serverError.ec858485961",
   "This stock document type is not postable at this stage.": "serverError.e84fa7c756c",
   "Timed place tariff is incomplete.": "serverError.e139dff71e4",
+  "Promotions can only include timed places of this organization.": "serverError.promotionPlaces",
+  "Promotion organization cannot be changed.": "serverError.promotionOrganization",
   "Timed session item quantity cannot be changed.": "serverError.ebead182568",
   "Timed session was not found.": "serverError.e6e98b208a3",
   "Tip amount cannot be negative.": "serverError.e9b30fa3969",
