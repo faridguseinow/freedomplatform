@@ -4,6 +4,7 @@ import { formatAzn } from './helpers/format'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
   AlertTriangle,
+  Calculator,
   Clock3,
   CreditCard,
   Info,
@@ -11,9 +12,11 @@ import {
   LogOut,
   Play,
   ReceiptText,
+  RefreshCw,
   Save,
   Timer,
   Wallet,
+  EyeOff,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -26,6 +29,7 @@ import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { cn } from '../../../lib/utils/cn'
 import { useShiftTemplates } from '../../shifts/shiftTemplatesApi'
 import {
+  type EmployeeShiftSummary,
   useCurrentEmployeeShift,
   useEmployeeShiftMutations,
 } from '../../shifts/shiftsApi'
@@ -68,7 +72,31 @@ type ShiftMetricProps = {
   tone?: 'default' | 'green' | 'orange' | 'red'
 }
 
-type ShiftConfirmationAction = 'open' | 'close'
+type ShiftConfirmationAction = 'open' | 'close' | 'count'
+
+const confirmationText: Record<ShiftConfirmationAction, { title: string; description: string; action: string }> = {
+  open: {
+    title: 'employeeShift.confirmOpenTitle',
+    description: 'employeeShift.confirmOpenDescription',
+    action: 'employeeShift.confirmOpenAction',
+  },
+  close: {
+    title: 'employeeShift.confirmCloseTitle',
+    description: 'employeeShift.confirmCloseDescription',
+    action: 'employeeShift.confirmCloseAction',
+  },
+  count: {
+    title: 'employeeShift.confirmCountTitle',
+    description: 'employeeShift.confirmCountDescription',
+    action: 'employeeShift.confirmCountAction',
+  },
+}
+
+const confirmationIcon: Record<ShiftConfirmationAction, typeof Play> = {
+  open: Play,
+  close: Save,
+  count: Calculator,
+}
 
 function ShiftConfirmationModal({
   action,
@@ -82,8 +110,9 @@ function ShiftConfirmationModal({
   onConfirm: () => void
 }) {
   const { t } = useI18n()
-  const isOpening = action === 'open'
-  const title = t(isOpening ? 'employeeShift.confirmOpenTitle' : 'employeeShift.confirmCloseTitle')
+  const text = confirmationText[action]
+  const ActionIcon = confirmationIcon[action]
+  const title = t(text.title)
 
   return (
     <Modal ariaLabel={title} onClose={isPending ? () => undefined : onCancel}>
@@ -94,13 +123,7 @@ function ShiftConfirmationModal({
           </span>
           <div className="min-w-0">
             <h3 className="text-lg font-semibold text-slate-950">{title}</h3>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              {t(
-                isOpening
-                  ? 'employeeShift.confirmOpenDescription'
-                  : 'employeeShift.confirmCloseDescription',
-              )}
-            </p>
+            <p className="mt-1 text-sm leading-6 text-slate-600">{t(text.description)}</p>
           </div>
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -108,14 +131,8 @@ function ShiftConfirmationModal({
             {t('employeeShift.cancelAction')}
           </Button>
           <Button disabled={isPending} onClick={onConfirm} type="button">
-            {isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : isOpening ? (
-              <Play className="size-4" />
-            ) : (
-              <Save className="size-4" />
-            )}
-            {t(isOpening ? 'employeeShift.confirmOpenAction' : 'employeeShift.confirmCloseAction')}
+            {isPending ? <Loader2 className="size-4 animate-spin" /> : <ActionIcon className="size-4" />}
+            {t(text.action)}
           </Button>
         </div>
       </section>
@@ -216,6 +233,12 @@ export function EmployeeShiftPage() {
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [confirmationAction, setConfirmationAction] = useState<ShiftConfirmationAction | null>(null)
+  // Касса, посчитанная сотрудником перед закрытием смены (до этого сервер деньги не отдаёт).
+  const [countedCash, setCountedCash] = useState<{
+    countedAt: number
+    shiftId: string
+    summary: EmployeeShiftSummary
+  } | null>(null)
   const isDemoAccount =
     currentOrganization?.slug === 'demo' && user?.app_metadata.demo_account === true
 
@@ -228,13 +251,18 @@ export function EmployeeShiftPage() {
   const shift = payload?.shift ?? null
   const summary = payload?.summary ?? null
   const templates = useMemo(() => templatesQuery.data ?? [], [templatesQuery.data])
-  const expectedCash = summary?.expected_cash_amount ?? shift?.expected_cash_amount ?? 0
+  // Сотруднику деньги смены скрыты до «Посчитать кассу»; администратор видит их всегда.
+  const cashHidden = payload?.cash_hidden === true
+  const counted = countedCash && shift && countedCash.shiftId === shift.id ? countedCash : null
+  const cashSummary = cashHidden ? counted?.summary ?? null : summary
+  const cashVisible = cashSummary !== null
+  const expectedCash = cashSummary?.expected_cash_amount ?? shift?.expected_cash_amount ?? 0
   const parsedActualCash = Number(actualCashInput)
   const actualCash = actualCashInput !== '' && Number.isFinite(parsedActualCash) ? parsedActualCash : null
   const variance = actualCash === null ? 0 : actualCash - expectedCash
   const hasVariance = actualCash !== null && Math.abs(variance) > 0.009
   const closeCommentRequired = hasVariance && !comment.trim()
-  const closeDisabled = mutations.close.isPending || closeCommentRequired
+  const closeDisabled = mutations.close.isPending || closeCommentRequired || !cashVisible
   const shiftChoices = useMemo(() => {
     const regularTemplates = templates.filter((template) => template.is_active && !isOpeningTemplateName(template.name))
     const first = regularTemplates.find((template) => matchesShiftNumber(template, 1)) ?? regularTemplates[0] ?? null
@@ -262,10 +290,41 @@ export function EmployeeShiftPage() {
     }
   }
 
+  const countCash = () =>
+    runAction(async () => {
+      const shiftId = shift?.id
+      if (!shiftId) return
+      const countedSummary = await mutations.countCash.mutateAsync()
+      setCountedCash({ countedAt: Date.now(), shiftId, summary: countedSummary })
+    })
+
+  // Если после подсчёта были оплаты, ожидаемая сумма уже другая: показываем новую и не закрываем вслепую.
+  const confirmCloseWithFreshCount = async () => {
+    if (!cashHidden || !counted || !shift) {
+      setConfirmationAction('close')
+      return
+    }
+    const previousExpected = counted.summary.expected_cash_amount ?? 0
+    let freshExpected = previousExpected
+    const succeeded = await runAction(async () => {
+      const freshSummary = await mutations.countCash.mutateAsync()
+      freshExpected = freshSummary.expected_cash_amount ?? 0
+      setCountedCash({ countedAt: Date.now(), shiftId: shift.id, summary: freshSummary })
+    })
+    if (!succeeded) return
+    if (Math.abs(freshExpected - previousExpected) > 0.009) {
+      setError(t('employeeShift.cashChangedAfterCount'))
+      return
+    }
+    setConfirmationAction('close')
+  }
+
   const confirmShiftAction = async () => {
     if (!confirmationAction) return
 
-    const succeeded = confirmationAction === 'open'
+    const succeeded = confirmationAction === 'count'
+      ? await countCash()
+      : confirmationAction === 'open'
       ? await runAction(() =>
           mutations.open.mutateAsync({
             shiftTemplateId: selectedTemplateId,
@@ -406,7 +465,7 @@ export function EmployeeShiftPage() {
       {confirmationAction ? (
         <ShiftConfirmationModal
           action={confirmationAction}
-          isPending={mutations.open.isPending || mutations.close.isPending}
+          isPending={mutations.open.isPending || mutations.close.isPending || mutations.countCash.isPending}
           onCancel={() => setConfirmationAction(null)}
           onConfirm={() => void confirmShiftAction()}
         />
@@ -416,7 +475,7 @@ export function EmployeeShiftPage() {
   }
 
   const openingCashAmount = shift.opening_cash_amount ?? 0
-  const cashSales = summary?.cash_sales_total ?? 0
+  const cashSales = cashSummary?.cash_sales_total ?? 0
   const otherCash = expectedCash - openingCashAmount - cashSales
   const hasOtherCash = Math.abs(otherCash) > 0.009
   const activeSessions = summary?.active_sessions_count ?? 0
@@ -454,35 +513,70 @@ export function EmployeeShiftPage() {
 
       <section className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="grid min-w-0 content-start gap-3 xl:col-start-1 xl:row-start-1">
-          <section className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center">
-            <div className="grid content-start gap-1 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-emerald-800">
-                <Wallet aria-hidden="true" className="size-4" />
-                Ожидаемая касса
+          {cashVisible ? (
+            <section className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center">
+              <div className="grid content-start gap-1 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase text-emerald-800">
+                  <Wallet aria-hidden="true" className="size-4" />
+                  Ожидаемая касса
+                </div>
+                <div className="text-3xl font-bold tabular-nums text-emerald-800 sm:text-4xl">{formatAzn(expectedCash)}</div>
+                <p className="text-xs leading-5 text-slate-600">{t('employeeShift.expectedCashHint')}</p>
               </div>
-              <div className="text-3xl font-bold tabular-nums text-emerald-800 sm:text-4xl">{formatAzn(expectedCash)}</div>
-              <p className="text-xs leading-5 text-slate-600">{t('employeeShift.expectedCashHint')}</p>
-            </div>
-            <div className="grid min-w-0 content-start">
-              <CashRow label="Начальная наличность" value={formatAzn(openingCashAmount)} />
-              <CashRow label="Наличные" sign="+" value={formatAzn(cashSales)} />
-              {hasOtherCash ? (
-                <CashRow label="employeeShift.otherCash" sign="+" value={formatAzn(otherCash)} />
-              ) : null}
-              <div className="my-1 border-t border-slate-200" />
-              <CashRow label="Ожидаемая касса" sign="=" value={formatAzn(expectedCash)} />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-                <span className="flex items-center gap-2 text-slate-600">
-                  <CreditCard aria-hidden="true" className="size-4 text-slate-500" />
-                  {t('Картой')}
-                  <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
-                    {t('employeeShift.cardNotInCash')}
+              <div className="grid min-w-0 content-start">
+                <CashRow label="Начальная наличность" value={formatAzn(openingCashAmount)} />
+                <CashRow label="Наличные" sign="+" value={formatAzn(cashSales)} />
+                {hasOtherCash ? (
+                  <CashRow label="employeeShift.otherCash" sign="+" value={formatAzn(otherCash)} />
+                ) : null}
+                <div className="my-1 border-t border-slate-200" />
+                <CashRow label="Ожидаемая касса" sign="=" value={formatAzn(expectedCash)} />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <span className="flex items-center gap-2 text-slate-600">
+                    <CreditCard aria-hidden="true" className="size-4 text-slate-500" />
+                    {t('Картой')}
+                    <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
+                      {t('employeeShift.cardNotInCash')}
+                    </span>
                   </span>
-                </span>
-                <span className="font-semibold tabular-nums text-slate-950">{formatAzn(summary?.card_transfer_sales_total)}</span>
+                  <span className="font-semibold tabular-nums text-slate-950">{formatAzn(cashSummary?.card_transfer_sales_total)}</span>
+                </div>
+                {cashHidden && counted ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-slate-500">
+                    <span className="min-w-0">
+                      {t('employeeShift.countedAt', {
+                        time: new Intl.DateTimeFormat(getCurrentLocale(), { hour: '2-digit', minute: '2-digit' }).format(counted.countedAt),
+                      })}
+                    </span>
+                    <Button
+                      disabled={mutations.countCash.isPending}
+                      onClick={() => void countCash()}
+                      className="min-h-8 px-3 py-1 text-xs"
+                      type="button"
+                      variant="secondary"
+                    >
+                      {mutations.countCash.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-4" />
+                      )}
+                      {t('employeeShift.recountCash')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            </div>
-          </section>
+            </section>
+          ) : (
+            <section className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500">
+                <EyeOff aria-hidden="true" className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-slate-950">{t('employeeShift.cashHiddenTitle')}</h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600">{t('employeeShift.cashHiddenDescription')}</p>
+              </div>
+            </section>
+          )}
 
           <div className="grid grid-cols-3 gap-2">
             <ShiftMetric
@@ -525,6 +619,7 @@ export function EmployeeShiftPage() {
               <h3 className="text-sm font-semibold text-slate-950">{t("ui.instruktsiya_zakrytiya_smeny_9c23dca")}</h3>
               <ol className="mt-3 grid gap-2.5 text-sm leading-5 text-slate-700">
                 {[
+                  ...(cashHidden ? ['employeeShift.stepCountCash'] : []),
                   "ui.pereschitayte_realnye_nalichnye_v_kasse_9518776",
                   "ui.vvedite_etu_summu_v_pole_fakticheskaya_nalichnost_a7d1a85",
                   "ui.sravnite_fakticheskuyu_summu_s_ozhidaemoy_kassoy_4ba42ca",
@@ -577,100 +672,121 @@ export function EmployeeShiftPage() {
                 setError('При расхождении укажите комментарий.')
                 return
               }
-              setConfirmationAction('close')
+              void confirmCloseWithFreshCount()
             }}
           >
             <div className="flex items-center gap-2 text-base font-semibold text-slate-950">
               <Save aria-hidden="true" className="size-5 text-emerald-700" /> Завершить смену
             </div>
 
-            <div className="grid gap-1.5">
-              <Input
-                className="h-12 text-lg font-semibold tabular-nums"
-                id="actual_cash"
-                inputMode="decimal"
-                label="Фактическая наличность"
-                min={0}
-                onChange={(event) => setActualCashInput(event.target.value)}
-                required
-                step="0.01"
-                suffix={getCurrencySymbol()}
-                type="number"
-                value={actualCashInput}
-              />
-              <span className="text-xs leading-5 text-slate-500">{t('employeeShift.enterActualHint')}</span>
-            </div>
+            {cashVisible ? (
+              <>
+                <div className="grid gap-1.5">
+                  <Input
+                    className="h-12 text-lg font-semibold tabular-nums"
+                    id="actual_cash"
+                    inputMode="decimal"
+                    label="Фактическая наличность"
+                    min={0}
+                    onChange={(event) => setActualCashInput(event.target.value)}
+                    required
+                    step="0.01"
+                    suffix={getCurrencySymbol()}
+                    type="number"
+                    value={actualCashInput}
+                  />
+                  <span className="text-xs leading-5 text-slate-500">{t('employeeShift.enterActualHint')}</span>
+                </div>
 
-            <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-200 text-center">
-              <div className="grid gap-1 bg-slate-50 px-2 py-2.5">
-                <span className="text-[11px] font-medium uppercase text-slate-500">Ожидается</span>
-                <strong className="text-sm tabular-nums text-slate-950">{formatAzn(expectedCash)}</strong>
-              </div>
-              <div className="grid gap-1 border-x border-slate-200 bg-slate-50 px-2 py-2.5">
-                <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.actual')}</span>
-                <strong className="text-sm tabular-nums text-slate-950">{actualCash === null ? '—' : formatAzn(actualCash)}</strong>
-              </div>
-              <div
-                className={cn(
-                  'grid gap-1 px-2 py-2.5',
-                  varianceTone === 'ok' && 'bg-success-50',
-                  varianceTone === 'short' && 'bg-red-50',
-                  varianceTone === 'over' && 'bg-amber-50',
-                  varianceTone === 'idle' && 'bg-slate-50',
-                )}
-              >
-                <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.difference')}</span>
-                <strong
-                  className={cn(
-                    'text-sm tabular-nums',
-                    varianceTone === 'ok' && 'text-success-800',
-                    varianceTone === 'short' && 'text-red-700',
-                    varianceTone === 'over' && 'text-amber-800',
-                    varianceTone === 'idle' && 'text-slate-500',
-                  )}
+                <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-200 text-center">
+                  <div className="grid gap-1 bg-slate-50 px-2 py-2.5">
+                    <span className="text-[11px] font-medium uppercase text-slate-500">Ожидается</span>
+                    <strong className="text-sm tabular-nums text-slate-950">{formatAzn(expectedCash)}</strong>
+                  </div>
+                  <div className="grid gap-1 border-x border-slate-200 bg-slate-50 px-2 py-2.5">
+                    <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.actual')}</span>
+                    <strong className="text-sm tabular-nums text-slate-950">{actualCash === null ? '—' : formatAzn(actualCash)}</strong>
+                  </div>
+                  <div
+                    className={cn(
+                      'grid gap-1 px-2 py-2.5',
+                      varianceTone === 'ok' && 'bg-success-50',
+                      varianceTone === 'short' && 'bg-red-50',
+                      varianceTone === 'over' && 'bg-amber-50',
+                      varianceTone === 'idle' && 'bg-slate-50',
+                    )}
+                  >
+                    <span className="text-[11px] font-medium uppercase text-slate-500">{t('employeeShift.difference')}</span>
+                    <strong
+                      className={cn(
+                        'text-sm tabular-nums',
+                        varianceTone === 'ok' && 'text-success-800',
+                        varianceTone === 'short' && 'text-red-700',
+                        varianceTone === 'over' && 'text-amber-800',
+                        varianceTone === 'idle' && 'text-slate-500',
+                      )}
+                    >
+                      {varianceTone === 'idle'
+                        ? '—'
+                        : varianceTone === 'ok'
+                          ? t('employeeShift.matches')
+                          : `${variance > 0 ? '+' : ''}${formatAzn(variance)}`}
+                    </strong>
+                  </div>
+                </div>
+
+                {varianceTone === 'short' || varianceTone === 'over' ? (
+                  <div
+                    className={cn(
+                      'flex items-start gap-2 rounded-md border px-3 py-2 text-xs leading-5',
+                      varianceTone === 'short' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900',
+                    )}
+                  >
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      {t(varianceTone === 'short' ? 'employeeShift.shortageHint' : 'employeeShift.surplusHint')}
+                    </span>
+                  </div>
+                ) : null}
+
+                <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+                  <span>
+                    Комментарий{' '}
+                    {hasVariance ? <span className="text-red-700">*</span> : <span className="font-normal text-slate-500">({t('employeeShift.optional')})</span>}
+                  </span>
+                  <textarea
+                    className={cn(
+                      'min-h-20 rounded-md border bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15',
+                      closeCommentRequired ? 'border-red-300' : 'border-slate-200',
+                    )}
+                    onChange={(event) => setComment(event.target.value)}
+                    value={comment}
+                  />
+                </label>
+
+                <Button className="min-h-12 text-base" disabled={closeDisabled || actualCash === null || mutations.countCash.isPending} type="submit">
+                  {mutations.close.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                  Завершить смену
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm leading-6 text-slate-600">{t('employeeShift.countCashHint')}</p>
+                <Button
+                  className="min-h-12 text-base"
+                  disabled={mutations.countCash.isPending}
+                  onClick={() => setConfirmationAction('count')}
+                  type="button"
                 >
-                  {varianceTone === 'idle'
-                    ? '—'
-                    : varianceTone === 'ok'
-                      ? t('employeeShift.matches')
-                      : `${variance > 0 ? '+' : ''}${formatAzn(variance)}`}
-                </strong>
-              </div>
-            </div>
-
-            {varianceTone === 'short' || varianceTone === 'over' ? (
-              <div
-                className={cn(
-                  'flex items-start gap-2 rounded-md border px-3 py-2 text-xs leading-5',
-                  varianceTone === 'short' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900',
-                )}
-              >
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>
-                  {t(varianceTone === 'short' ? 'employeeShift.shortageHint' : 'employeeShift.surplusHint')}
-                </span>
-              </div>
-            ) : null}
-
-            <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-              <span>
-                Комментарий{' '}
-                {hasVariance ? <span className="text-red-700">*</span> : <span className="font-normal text-slate-500">({t('employeeShift.optional')})</span>}
-              </span>
-              <textarea
-                className={cn(
-                  'min-h-20 rounded-md border bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15',
-                  closeCommentRequired ? 'border-red-300' : 'border-slate-200',
-                )}
-                onChange={(event) => setComment(event.target.value)}
-                value={comment}
-              />
-            </label>
-
-            <Button className="min-h-12 text-base" disabled={closeDisabled || actualCash === null} type="submit">
-              {mutations.close.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-              Завершить смену
-            </Button>
+                  {mutations.countCash.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Calculator className="size-4" />
+                  )}
+                  {t('employeeShift.countCashAction')}
+                </Button>
+              </>
+            )}
             <p className="text-xs leading-5 text-slate-500">
               Открытые заказы и активные сессии уйдут в передачу следующей смене.
             </p>
@@ -681,7 +797,7 @@ export function EmployeeShiftPage() {
     {confirmationAction ? (
       <ShiftConfirmationModal
         action={confirmationAction}
-        isPending={mutations.open.isPending || mutations.close.isPending}
+        isPending={mutations.open.isPending || mutations.close.isPending || mutations.countCash.isPending}
         onCancel={() => setConfirmationAction(null)}
         onConfirm={() => void confirmShiftAction()}
       />

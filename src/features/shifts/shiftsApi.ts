@@ -9,7 +9,7 @@ import type {
 } from '../../lib/supabase/database.types'
 import { toServerError } from '../../lib/errors/serverErrors'
 
-type EmployeeShiftSummary = {
+export type EmployeeShiftSummary = {
   active_sessions_count?: number
   card_transfer_sales_total?: number
   cash_sales_total?: number
@@ -22,6 +22,8 @@ export type CurrentEmployeeShiftPayload = {
   shift: EmployeeShiftRow
   template?: ShiftTemplateRow | null
   summary: EmployeeShiftSummary
+  /** Сотруднику деньги смены не приходят: их показывает только подсчёт кассы перед закрытием. */
+  cash_hidden?: boolean
 }
 
 export function useCurrentEmployeeShift(organizationId: string | null) {
@@ -95,6 +97,20 @@ export function useEmployeeShiftMutations(organizationId: string | null) {
         return data
       },
       onSuccess: invalidate,
+    }),
+    /** Подсчёт кассы перед закрытием смены: деньги своей открытой смены, действие пишется в журнал. */
+    countCash: useMutation({
+      mutationFn: async () => {
+        if (!organizationId) {
+          throw new Error('Организация не выбрана.')
+        }
+
+        const { data, error } = await supabase.rpc('count_employee_shift_cash', {
+          target_organization_id: organizationId,
+        })
+        if (error) throwMappedSupabaseError(error)
+        return (data ?? {}) as EmployeeShiftSummary
+      },
     }),
   }
 }

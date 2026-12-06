@@ -1797,6 +1797,12 @@ export type Database = {
         }
         Returns: Record<string, unknown> | null
       }
+      count_employee_shift_cash: {
+        Args: {
+          target_organization_id: string
+        }
+        Returns: Record<string, unknown>
+      }
       open_employee_shift_for_organization: {
         Args: {
           target_organization_id: string
