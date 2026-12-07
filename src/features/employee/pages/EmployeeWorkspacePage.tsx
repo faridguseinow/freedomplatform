@@ -4,6 +4,7 @@ import {
   Banknote,
   ArrowLeft,
   ArrowRightLeft,
+  Calculator,
   ChevronDown,
   CheckCircle2,
   Clock3,
@@ -973,6 +974,31 @@ export function EmployeeWorkspacePage() {
               <Clock3 className="size-4" /> Открыть смену
             </Link>
           </Button>
+        </div>
+      </section>
+    )
+  }
+
+  // Сотрудник нажал «Посчитать кассу»: смена закрывается, работать с заказами больше нельзя
+  // (сервер тоже не пропустит такие действия). Остаётся только закрыть смену.
+  if (currentShiftQuery.data?.shift?.cash_counted_at) {
+    return (
+      <section className="grid content-start gap-3">
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+          <header className="flex min-w-0 items-start gap-3">
+            <Calculator aria-hidden="true" className="mt-1 size-5 shrink-0 text-amber-700" />
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold text-slate-950">{t('employeeShift.workspaceLockedTitle')}</h2>
+              <p className="mt-1 text-sm leading-5 text-amber-900">{t('employeeShift.workspaceLockedDescription')}</p>
+            </div>
+          </header>
+          <Link
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
+            to={getTenantRoutePath('/employee/shift', currentOrganization?.slug)}
+          >
+            <Clock3 aria-hidden="true" className="size-4" />
+            {t('employeeShift.goToShiftClose')}
+          </Link>
         </div>
       </section>
     )

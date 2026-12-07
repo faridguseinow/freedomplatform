@@ -22,7 +22,7 @@ export type CurrentEmployeeShiftPayload = {
   shift: EmployeeShiftRow
   template?: ShiftTemplateRow | null
   summary: EmployeeShiftSummary
-  /** Сотруднику деньги смены не приходят: их показывает только подсчёт кассы перед закрытием. */
+  /** Сотруднику деньги смены не приходят, пока он не нажал «Посчитать кассу» (начало закрытия смены). */
   cash_hidden?: boolean
 }
 
@@ -98,7 +98,10 @@ export function useEmployeeShiftMutations(organizationId: string | null) {
       },
       onSuccess: invalidate,
     }),
-    /** Подсчёт кассы перед закрытием смены: деньги своей открытой смены, действие пишется в журнал. */
+    /**
+     * «Посчитать кассу» — начало закрытия смены: сервер открывает сотруднику деньги смены
+     * и блокирует рабочее место до закрытия. Первое нажатие пишется в журнал.
+     */
     countCash: useMutation({
       mutationFn: async () => {
         if (!organizationId) {
@@ -111,6 +114,7 @@ export function useEmployeeShiftMutations(organizationId: string | null) {
         if (error) throwMappedSupabaseError(error)
         return (data ?? {}) as EmployeeShiftSummary
       },
+      onSuccess: invalidate,
     }),
   }
 }

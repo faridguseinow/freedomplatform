@@ -215,6 +215,7 @@ export const SERVER_ERROR_EXACT: Record<string, string> = {
   "Only trusted workers can finish notification outbox items.": "serverError.e91c09a83c5",
   "Only zero-total orders can be completed without payment.": "serverError.e98b11f0c14",
   "Open shift is required for employee operations.": "serverError.ef49e1ed606",
+  "Cash count is in progress. Close the shift to continue working.": "serverError.cashCountInProgress",
   "Open shift was not found.": "serverError.e14f9d35b6c",
   "Opening cash cannot be negative.": "serverError.e4f3bcf14cb",
   "Opening quantity must be greater than zero.": "serverError.e77c701adc5",

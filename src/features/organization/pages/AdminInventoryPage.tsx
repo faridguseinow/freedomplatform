@@ -151,7 +151,6 @@ export function AdminInventoryPage() {
 
   const {
     control,
-    clearErrors,
     formState: { errors, isSubmitting },
     handleSubmit,
     register,
@@ -258,12 +257,36 @@ export function AdminInventoryPage() {
     0,
   )
 
+  // Позиция документа в одну строку на широком экране: номер, товар, 4 поля, удалить.
+  const itemRowColumns = 'lg:grid-cols-[1.5rem_minmax(0,1fr)_repeat(4,7.5rem)_2.25rem]'
+  const itemFieldLabels = documentMode === 'purchase'
+    ? [
+        { key: 'quantity', text: t('inventory.quantity'), accent: false },
+        { key: 'line_total', text: `${t('inventory.purchaseLineTotal')}, ${getCurrencySymbol()}`, accent: false },
+        { key: 'unit_cost', text: t('inventory.purchaseUnitCost'), accent: false },
+        { key: 'sale_price', text: `${t('Цена продажи')}, ${getCurrencySymbol()}`, accent: true },
+      ]
+    : [
+        { key: 'quantity', text: t('inventory.quantity'), accent: false },
+        { key: 'unit_cost', text: t('inventory.purchaseUnitCost'), accent: false },
+        { key: 'sale_price', text: `${t('Цена продажи')}, ${getCurrencySymbol()}`, accent: true },
+        { key: 'total', text: t('Итого по позиции'), accent: false },
+      ]
+
   const openDocument = (mode: DocumentMode) => {
     if (mode === 'purchase' && purchaseDraftKey) {
       try {
         const storedDraft = window.localStorage.getItem(purchaseDraftKey)
         if (storedDraft) {
-          reset(JSON.parse(storedDraft) as DocumentFormValues)
+          const draft = JSON.parse(storedDraft) as DocumentFormValues
+          // Новые товары из закупки больше не создаются: старые черновики переводим на выбор из списка.
+          reset({
+            ...draft,
+            items: (draft.items ?? []).map((item) =>
+              item.product_mode === 'new'
+                ? { ...item, product_mode: 'existing', product_id: '', new_product_name: '' }
+                : item),
+          })
           setFormError(null)
           setSuccessMessage(null)
           setDocumentMode(mode)
@@ -303,17 +326,6 @@ export function AdminInventoryPage() {
       return
     }
     closeDocument()
-  }
-
-  const changePurchaseItemMode = (index: number, mode: 'existing' | 'new') => {
-    if (watchedItems[index]?.product_mode === mode) return
-    clearErrors(`items.${index}`)
-    setValue(`items.${index}.product_mode`, mode)
-    setValue(`items.${index}.product_id`, '')
-    setValue(`items.${index}.new_product_name`, '')
-    setValue(`items.${index}.unit_cost`, 0)
-    setValue(`items.${index}.line_total`, 0)
-    setValue(`items.${index}.sale_price`, 0)
   }
 
   const quickAdjustStock = async (product: (typeof stockProducts)[number], direction: 'in' | 'out') => {
@@ -721,7 +733,7 @@ export function AdminInventoryPage() {
 
       {documentMode ? (
         <Modal onClose={discardAndCloseDocument}>
-          <form className="flex max-h-[calc(100svh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl md:max-h-[calc(100svh-3rem)]" noValidate onSubmit={onSubmit}>
+          <form className="flex max-h-[calc(100svh-1rem)] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl md:max-h-[calc(100svh-3rem)]" noValidate onSubmit={onSubmit}>
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-950">
@@ -761,70 +773,57 @@ export function AdminInventoryPage() {
             </div>
 
             <div className="grid gap-2">
+              {/* Заголовки колонок — один раз над строками (на широком экране каждая позиция в одну строку). */}
+              {fields.length ? (
+                <div className={cn('hidden items-end gap-2 px-2.5 text-xs font-medium text-slate-500 lg:grid', itemRowColumns)}>
+                  <span />
+                  <span>{t('inventory.columnProduct')}</span>
+                  {itemFieldLabels.map((label) => (
+                    <span className={cn('truncate', label.accent && 'text-emerald-800')} key={label.key}>{label.text}</span>
+                  ))}
+                  <span />
+                </div>
+              ) : null}
               {fields.map((field, index) => {
                 const item = watchedItems[index]
-                const isNew = item?.product_mode === 'new'
                 const productError = errors.items?.[index]?.product_id?.message ?? errors.items?.[index]?.new_product_name?.message
                 const lineTotalError = errors.items?.[index]?.line_total?.message
+                const fieldLabelClassName = 'grid min-w-0 gap-1 text-xs font-medium text-slate-600 lg:block'
+                const fieldCaptionClassName = 'truncate lg:sr-only'
                 return (
-                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3" key={field.id}>
-                    <div className="flex min-w-0 items-start gap-2">
-                      <span className="mt-2.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700">{index + 1}</span>
-                      <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
-                        <div className="grid h-11 min-w-0 grid-cols-2 rounded-md border border-slate-200 bg-white p-0.5 sm:inline-flex" role="group">
-                          {(['existing', 'new'] as const).map((mode) => (
-                            <button
-                              aria-pressed={(item?.product_mode ?? 'existing') === mode}
-                              className={cn(
-                                'min-w-0 flex-1 truncate whitespace-nowrap rounded px-2 !text-sm font-medium transition-colors sm:px-3',
-                                (item?.product_mode ?? 'existing') === mode ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:bg-slate-100',
-                              )}
-                              key={mode}
-                              onClick={() => changePurchaseItemMode(index, mode)}
-                              type="button"
-                            >
-                              {mode === 'existing' ? t('inventory.modeExisting') : t('inventory.modeNew')}
-                            </button>
-                          ))}
-                        </div>
-                        <input type="hidden" {...register(`items.${index}.product_mode`)} />
-                        <div className="grid min-w-0 gap-1">
-                          {isNew ? (
-                            <input
-                              aria-label={t('Название нового товара')}
-                              className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15', productError ? 'border-red-400' : 'border-slate-200')}
-                              placeholder={t('Название нового товара')}
-                              title={t('Новый товар сохранится в каталоге выключенным. Продажную цену можно указать позже.')}
-                              {...register(`items.${index}.new_product_name`)}
-                            />
-                          ) : (
-                            <select
-                              aria-label={t('Выберите товар')}
-                              className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm text-slate-950', productError ? 'border-red-400' : 'border-slate-200')}
-                              {...register(`items.${index}.product_id`, { onChange: (event) => {
-                                const product = products.find((entry) => entry.id === event.target.value)
-                                const unitCost = product ? getCurrentPurchaseCost(product) : 0
-                                const quantity = watchedItems[index]?.quantity ?? 1
-                                setValue(`items.${index}.unit_cost`, unitCost, { shouldValidate: true })
-                                setValue(`items.${index}.line_total`, Number((quantity * unitCost).toFixed(2)), { shouldValidate: true })
-                                setValue(`items.${index}.sale_price`, product?.sale_price ?? 0, { shouldValidate: true })
-                              } })}
-                            >
-                              <option value="">{t('Выберите товар')}</option>
-                              {products.filter((entry) => entry.track_stock).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-                            </select>
-                          )}
-                          {productError ? <p className="text-xs text-red-700">{t(productError)}</p> : null}
-                        </div>
-                      </div>
-                      <button aria-label={t('Убрать позицию')} className="mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-700" onClick={() => remove(index)} title={t('Убрать позицию')} type="button"><Trash2 className="size-4" /></button>
+                  <div
+                    className={cn(
+                      'grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 lg:items-center',
+                      itemRowColumns,
+                    )}
+                    key={field.id}
+                  >
+                    <span className="mt-2.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700 lg:mt-0">{index + 1}</span>
+                    <input type="hidden" {...register(`items.${index}.product_mode`)} />
+                    <div className="grid min-w-0 gap-1">
+                      <select
+                        aria-label={t('Выберите товар')}
+                        className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm text-slate-950', productError ? 'border-red-400' : 'border-slate-200')}
+                        {...register(`items.${index}.product_id`, { onChange: (event) => {
+                          const product = products.find((entry) => entry.id === event.target.value)
+                          const unitCost = product ? getCurrentPurchaseCost(product) : 0
+                          const quantity = watchedItems[index]?.quantity ?? 1
+                          setValue(`items.${index}.unit_cost`, unitCost, { shouldValidate: true })
+                          setValue(`items.${index}.line_total`, Number((quantity * unitCost).toFixed(2)), { shouldValidate: true })
+                          setValue(`items.${index}.sale_price`, product?.sale_price ?? 0, { shouldValidate: true })
+                        } })}
+                      >
+                        <option value="">{t('Выберите товар')}</option>
+                        {products.filter((entry) => entry.track_stock).map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+                      </select>
+                      {productError ? <p className="text-xs text-red-700">{t(productError)}</p> : null}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pl-8 sm:grid-cols-4">
-                      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
-                        <span>Кол-во</span>
+                    <div className="col-span-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:contents">
+                      <label className={fieldLabelClassName}>
+                        <span className={fieldCaptionClassName}>Кол-во</span>
                         <input
-                          className="min-h-10 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                          className="min-h-11 w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
                           inputMode="decimal"
                           min={0.001}
                           step="0.001"
@@ -838,10 +837,10 @@ export function AdminInventoryPage() {
                         />
                       </label>
                       {documentMode === 'purchase' ? (
-                        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
-                          <span className="truncate">{t('inventory.purchaseLineTotal')}, {getCurrencySymbol()}</span>
+                        <label className={fieldLabelClassName}>
+                          <span className={fieldCaptionClassName}>{t('inventory.purchaseLineTotal')}, {getCurrencySymbol()}</span>
                           <input
-                            className={cn('min-h-10 w-full min-w-0 rounded-md border bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15', lineTotalError ? 'border-red-400' : 'border-slate-200')}
+                            className={cn('min-h-11 w-full min-w-0 rounded-md border bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15', lineTotalError ? 'border-red-400' : 'border-slate-200')}
                             inputMode="decimal"
                             min={0.01}
                             placeholder="0"
@@ -855,10 +854,10 @@ export function AdminInventoryPage() {
                           />
                         </label>
                       ) : null}
-                      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
-                        <span className="truncate">{t('inventory.purchaseUnitCost')}</span>
+                      <label className={fieldLabelClassName}>
+                        <span className={fieldCaptionClassName}>{t('inventory.purchaseUnitCost')}</span>
                         <input
-                          className={cn('min-h-10 w-full min-w-0 rounded-md border border-slate-200 px-3 text-sm tabular-nums outline-none', documentMode === 'purchase' ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-950 focus:border-emerald-700')}
+                          className={cn('min-h-11 w-full min-w-0 rounded-md border border-slate-200 px-3 text-sm tabular-nums outline-none', documentMode === 'purchase' ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-950 focus:border-emerald-700')}
                           min={0}
                           readOnly={documentMode === 'purchase'}
                           step="0.0001"
@@ -867,10 +866,10 @@ export function AdminInventoryPage() {
                           {...register(`items.${index}.unit_cost`, { valueAsNumber: true })}
                         />
                       </label>
-                      <label className="grid min-w-0 gap-1 text-xs font-medium text-emerald-800">
-                        <span className="truncate">{t('Цена продажи')}, {getCurrencySymbol()}</span>
+                      <label className={cn(fieldLabelClassName, 'text-emerald-800')}>
+                        <span className={fieldCaptionClassName}>{t('Цена продажи')}, {getCurrencySymbol()}</span>
                         <input
-                          className="min-h-10 w-full min-w-0 rounded-md border border-emerald-500/60 bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                          className="min-h-11 w-full min-w-0 rounded-md border border-emerald-500/60 bg-white px-3 text-sm font-semibold tabular-nums text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
                           inputMode="decimal"
                           min={0}
                           step="0.01"
@@ -879,17 +878,18 @@ export function AdminInventoryPage() {
                         />
                       </label>
                       {documentMode !== 'purchase' ? (
-                        <div className="grid min-w-0 gap-1 text-xs font-medium text-slate-600">
-                          <span>{t('Итого по позиции')}</span>
-                          <div className="flex min-h-10 items-center rounded-md bg-slate-100 px-3 text-sm tabular-nums text-slate-900">
+                        <div className={fieldLabelClassName}>
+                          <span className={fieldCaptionClassName}>{t('Итого по позиции')}</span>
+                          <div className="flex min-h-11 items-center rounded-md bg-slate-100 px-3 text-sm tabular-nums text-slate-900">
                             {formatNumber((item?.quantity ?? 0) * (item?.unit_cost ?? 0))}
                           </div>
                         </div>
                       ) : null}
-                      {lineTotalError || errors.items?.[index]?.sale_price?.message ? (
-                        <p className="col-span-2 text-xs text-red-700 sm:col-span-4">{t(lineTotalError ?? errors.items?.[index]?.sale_price?.message ?? '')}</p>
-                      ) : null}
                     </div>
+                    <button aria-label={t('Убрать позицию')} className="col-start-3 row-start-1 mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-700 lg:col-start-7 lg:mt-0" onClick={() => remove(index)} title={t('Убрать позицию')} type="button"><Trash2 className="size-4" /></button>
+                    {lineTotalError || errors.items?.[index]?.sale_price?.message ? (
+                      <p className="col-span-3 text-xs text-red-700 lg:col-span-5 lg:col-start-2">{t(lineTotalError ?? errors.items?.[index]?.sale_price?.message ?? '')}</p>
+                    ) : null}
                   </div>
                 )
               })}

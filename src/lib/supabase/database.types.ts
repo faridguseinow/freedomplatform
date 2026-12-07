@@ -888,6 +888,8 @@ export type EmployeeShiftRow = {
   closing_comment: string | null
   force_closed_by: string | null
   force_close_reason: string | null
+  /** Когда сотрудник нажал «Посчитать кассу»: смена закрывается, рабочее место заблокировано. */
+  cash_counted_at?: string | null
   created_at: string
   updated_at: string
 }

@@ -29,7 +29,6 @@ import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { cn } from '../../../lib/utils/cn'
 import { useShiftTemplates } from '../../shifts/shiftTemplatesApi'
 import {
-  type EmployeeShiftSummary,
   useCurrentEmployeeShift,
   useEmployeeShiftMutations,
 } from '../../shifts/shiftsApi'
@@ -233,12 +232,6 @@ export function EmployeeShiftPage() {
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [confirmationAction, setConfirmationAction] = useState<ShiftConfirmationAction | null>(null)
-  // Касса, посчитанная сотрудником перед закрытием смены (до этого сервер деньги не отдаёт).
-  const [countedCash, setCountedCash] = useState<{
-    countedAt: number
-    shiftId: string
-    summary: EmployeeShiftSummary
-  } | null>(null)
   const isDemoAccount =
     currentOrganization?.slug === 'demo' && user?.app_metadata.demo_account === true
 
@@ -251,11 +244,12 @@ export function EmployeeShiftPage() {
   const shift = payload?.shift ?? null
   const summary = payload?.summary ?? null
   const templates = useMemo(() => templatesQuery.data ?? [], [templatesQuery.data])
-  // Сотруднику деньги смены скрыты до «Посчитать кассу»; администратор видит их всегда.
+  // Сотруднику деньги смены сервер не отдаёт, пока он не нажал «Посчитать кассу».
+  // После нажатия смена закрывается: деньги видны (и после перезагрузки), рабочее место заблокировано.
   const cashHidden = payload?.cash_hidden === true
-  const counted = countedCash && shift && countedCash.shiftId === shift.id ? countedCash : null
-  const cashSummary = cashHidden ? counted?.summary ?? null : summary
-  const cashVisible = cashSummary !== null
+  const countingStartedAt = shift?.cash_counted_at ?? null
+  const cashSummary = summary
+  const cashVisible = !cashHidden && cashSummary !== null
   const expectedCash = cashSummary?.expected_cash_amount ?? shift?.expected_cash_amount ?? 0
   const parsedActualCash = Number(actualCashInput)
   const actualCash = actualCashInput !== '' && Number.isFinite(parsedActualCash) ? parsedActualCash : null
@@ -290,26 +284,23 @@ export function EmployeeShiftPage() {
     }
   }
 
-  const countCash = () =>
-    runAction(async () => {
-      const shiftId = shift?.id
-      if (!shiftId) return
-      const countedSummary = await mutations.countCash.mutateAsync()
-      setCountedCash({ countedAt: Date.now(), shiftId, summary: countedSummary })
-    })
+  const countCash = () => runAction(() => mutations.countCash.mutateAsync())
 
-  // Если после подсчёта были оплаты, ожидаемая сумма уже другая: показываем новую и не закрываем вслепую.
+  const refreshCash = () => runAction(() => currentShiftQuery.refetch())
+
+  // Если за время подсчёта ожидаемая сумма изменилась (например, администратор принял оплату),
+  // показываем новую и не закрываем смену по старой цифре.
   const confirmCloseWithFreshCount = async () => {
-    if (!cashHidden || !counted || !shift) {
+    if (!countingStartedAt) {
       setConfirmationAction('close')
       return
     }
-    const previousExpected = counted.summary.expected_cash_amount ?? 0
+    const previousExpected = summary?.expected_cash_amount ?? 0
     let freshExpected = previousExpected
     const succeeded = await runAction(async () => {
-      const freshSummary = await mutations.countCash.mutateAsync()
-      freshExpected = freshSummary.expected_cash_amount ?? 0
-      setCountedCash({ countedAt: Date.now(), shiftId: shift.id, summary: freshSummary })
+      const result = await currentShiftQuery.refetch()
+      if (result.error) throw result.error
+      freshExpected = result.data?.summary?.expected_cash_amount ?? previousExpected
     })
     if (!succeeded) return
     if (Math.abs(freshExpected - previousExpected) > 0.009) {
@@ -489,10 +480,17 @@ export function EmployeeShiftPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold text-slate-950 sm:text-2xl">Моя смена<HelpLink audience="employee" section="closeShift" /></h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
-              Открыта
-            </span>
+            {countingStartedAt ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
+                {t('employeeShift.countingBadge')}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
+                Открыта
+              </span>
+            )}
           </div>
           <p className="mt-1 truncate text-sm text-slate-600">
             {profile?.full_name ?? profile?.email} · {formatDateTime(shift.opened_at)}
@@ -541,21 +539,21 @@ export function EmployeeShiftPage() {
                   </span>
                   <span className="font-semibold tabular-nums text-slate-950">{formatAzn(cashSummary?.card_transfer_sales_total)}</span>
                 </div>
-                {cashHidden && counted ? (
+                {countingStartedAt ? (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-slate-500">
                     <span className="min-w-0">
                       {t('employeeShift.countedAt', {
-                        time: new Intl.DateTimeFormat(getCurrentLocale(), { hour: '2-digit', minute: '2-digit' }).format(counted.countedAt),
+                        time: new Intl.DateTimeFormat(getCurrentLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(countingStartedAt)),
                       })}
                     </span>
                     <Button
-                      disabled={mutations.countCash.isPending}
-                      onClick={() => void countCash()}
+                      disabled={currentShiftQuery.isFetching}
+                      onClick={() => void refreshCash()}
                       className="min-h-8 px-3 py-1 text-xs"
                       type="button"
                       variant="secondary"
                     >
-                      {mutations.countCash.isPending ? (
+                      {currentShiftQuery.isFetching ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : (
                         <RefreshCw className="size-4" />
@@ -764,7 +762,7 @@ export function EmployeeShiftPage() {
                   />
                 </label>
 
-                <Button className="min-h-12 text-base" disabled={closeDisabled || actualCash === null || mutations.countCash.isPending} type="submit">
+                <Button className="min-h-12 text-base" disabled={closeDisabled || actualCash === null || currentShiftQuery.isFetching} type="submit">
                   {mutations.close.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                   Завершить смену
                 </Button>
