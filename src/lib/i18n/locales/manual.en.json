@@ -1215,5 +1215,18 @@
   "activity.action.promotionDeleted": "deleted a promotion",
   "activity.entity.promotion": "promotion",
   "serverError.promotionPlaces": "Only this club's timed places can be added to a promotion.",
-  "serverError.promotionOrganization": "A promotion cannot be moved to another organization."
+  "serverError.promotionOrganization": "A promotion cannot be moved to another organization.",
+  "managerShift.title": "Club shifts",
+  "managerShift.description": "Cash of open shifts. The employee does not see it until they start counting the till.",
+  "managerShift.refresh": "Refresh",
+  "managerShift.openOwnShift": "Open my own shift",
+  "managerShift.backToClubShifts": "Club shifts",
+  "managerShift.open": "Open",
+  "managerShift.openedAt": "since {{time}}",
+  "managerShift.details": "Details",
+  "managerShift.unknownEmployee": "Employee",
+  "managerShift.loadError": "Could not load shifts.",
+  "managerShift.emptyTitle": "No open shifts right now",
+  "managerShift.emptyDescription": "When an employee opens a shift, its cash will appear here.",
+  "managerShift.allShifts": "All shifts"
 }

@@ -1805,6 +1805,12 @@ export type Database = {
         }
         Returns: Record<string, unknown>
       }
+      get_organization_open_shifts: {
+        Args: {
+          target_organization_id: string
+        }
+        Returns: unknown
+      }
       open_employee_shift_for_organization: {
         Args: {
           target_organization_id: string

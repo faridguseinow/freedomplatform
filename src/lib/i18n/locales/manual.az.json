@@ -1599,5 +1599,18 @@
   "activity.action.promotionDeleted": "aksiyanı sildi",
   "activity.entity.promotion": "aksiya",
   "serverError.promotionPlaces": "Aksiyaya yalnız bu klubun taymerli yerləri əlavə edilə bilər.",
-  "serverError.promotionOrganization": "Aksiyanı başqa təşkilata köçürmək olmaz."
+  "serverError.promotionOrganization": "Aksiyanı başqa təşkilata köçürmək olmaz.",
+  "managerShift.title": "Klubun növbələri",
+  "managerShift.description": "Açıq növbələrin kassası. İşçi kassanı hesablamağa başlayana qədər onu görmür.",
+  "managerShift.refresh": "Yenilə",
+  "managerShift.openOwnShift": "Öz növbəmi aç",
+  "managerShift.backToClubShifts": "Klubun növbələri",
+  "managerShift.open": "Açıqdır",
+  "managerShift.openedAt": "{{time}}-dan",
+  "managerShift.details": "Ətraflı",
+  "managerShift.unknownEmployee": "İşçi",
+  "managerShift.loadError": "Növbələri yükləmək mümkün olmadı.",
+  "managerShift.emptyTitle": "Hazırda açıq növbə yoxdur",
+  "managerShift.emptyDescription": "İşçi növbəni açanda onun kassası burada görünəcək.",
+  "managerShift.allShifts": "Bütün növbələr"
 }

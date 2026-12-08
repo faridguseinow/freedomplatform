@@ -41,6 +41,30 @@ export function useCurrentEmployeeShift(organizationId: string | null) {
   })
 }
 
+export type OrganizationOpenShift = {
+  shift: EmployeeShiftRow
+  employee_full_name: string | null
+  employee_email: string | null
+  template_name: string | null
+  summary: EmployeeShiftSummary
+}
+
+/** Открытые смены клуба с кассой — для администратора клуба и владельца платформы. */
+export function useOrganizationOpenShifts(organizationId: string | null, enabled: boolean) {
+  return useQuery({
+    enabled: Boolean(organizationId) && enabled,
+    queryKey: ['employee', 'organization-open-shifts', organizationId],
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_organization_open_shifts', {
+        target_organization_id: organizationId!,
+      })
+      if (error) throwMappedSupabaseError(error)
+      return (data ?? []) as OrganizationOpenShift[]
+    },
+  })
+}
+
 export function useEmployeeShiftMutations(organizationId: string | null) {
   const queryClient = useQueryClient()
   const invalidate = async () => {

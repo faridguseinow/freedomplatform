@@ -1599,5 +1599,18 @@
   "activity.action.promotionDeleted": "удалил акцию",
   "activity.entity.promotion": "акция",
   "serverError.promotionPlaces": "В акцию можно добавить только места этого клуба с таймером.",
-  "serverError.promotionOrganization": "Нельзя перенести акцию в другую организацию."
+  "serverError.promotionOrganization": "Нельзя перенести акцию в другую организацию.",
+  "managerShift.title": "Смены клуба",
+  "managerShift.description": "Касса открытых смен. Сотрудник её не видит, пока не начнёт подсчёт кассы.",
+  "managerShift.refresh": "Обновить",
+  "managerShift.openOwnShift": "Открыть свою смену",
+  "managerShift.backToClubShifts": "Смены клуба",
+  "managerShift.open": "Открыта",
+  "managerShift.openedAt": "с {{time}}",
+  "managerShift.details": "Подробнее",
+  "managerShift.unknownEmployee": "Сотрудник",
+  "managerShift.loadError": "Не удалось загрузить смены.",
+  "managerShift.emptyTitle": "Сейчас нет открытых смен",
+  "managerShift.emptyDescription": "Когда сотрудник откроет смену, здесь появится её касса.",
+  "managerShift.allShifts": "Все смены"
 }

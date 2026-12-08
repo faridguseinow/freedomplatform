@@ -4,6 +4,7 @@ import { formatAzn } from './helpers/format'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
   AlertTriangle,
+  ArrowLeft,
   Calculator,
   Clock3,
   CreditCard,
@@ -33,6 +34,8 @@ import {
   useEmployeeShiftMutations,
 } from '../../shifts/shiftsApi'
 import type { ShiftTemplateRow } from '../../../lib/supabase/database.types'
+import { USER_ROLES } from '../../../types/roles'
+import { ManagerShiftOverview } from '../components/ManagerShiftOverview'
 
 const formatDateTime = (value: string) =>
   new Intl.DateTimeFormat(getCurrentLocale(), {
@@ -219,7 +222,7 @@ function CashRow({
 }
 
 export function EmployeeShiftPage() {
-  const { currentOrganization, organizationId, profile, user } = useAuth()
+  const { currentOrganization, organizationId, profile, role, user } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
   const currentShiftQuery = useCurrentEmployeeShift(organizationId)
@@ -232,6 +235,9 @@ export function EmployeeShiftPage() {
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [confirmationAction, setConfirmationAction] = useState<ShiftConfirmationAction | null>(null)
+  // Администратор клуба и владелец платформы без своей смены видят смены сотрудников с кассой.
+  const isManager = role === USER_ROLES.organizationAdmin || role === USER_ROLES.platformOwner
+  const [showOwnShiftForm, setShowOwnShiftForm] = useState(false)
   const isDemoAccount =
     currentOrganization?.slug === 'demo' && user?.app_metadata.demo_account === true
 
@@ -347,6 +353,16 @@ export function EmployeeShiftPage() {
   }
 
   if (!shift) {
+    if (isManager && !showOwnShiftForm) {
+      return (
+        <ManagerShiftOverview
+          onOpenOwnShift={role === USER_ROLES.organizationAdmin ? () => setShowOwnShiftForm(true) : undefined}
+          organizationId={organizationId}
+          organizationSlug={currentOrganization?.slug}
+        />
+      )
+    }
+
     if (isDemoAccount) {
       return (
         <section className="grid min-h-64 place-items-center rounded-lg border border-emerald-200 bg-emerald-50 px-5 text-center shadow-sm">
@@ -368,6 +384,12 @@ export function EmployeeShiftPage() {
     return (
       <>
       <section className="grid content-start gap-3">
+        {isManager ? (
+          <Button className="min-h-10 justify-self-start" onClick={() => setShowOwnShiftForm(false)} type="button" variant="secondary">
+            <ArrowLeft className="size-4" />
+            {t('managerShift.backToClubShifts')}
+          </Button>
+        ) : null}
         {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div> : null}
 
         <form
