@@ -81,6 +81,17 @@ import {
   useRecurringExpenses,
   type RecurringExpenseInput,
 } from '../recurringExpensesApi'
+import { PaymentMonthFields } from '../components/PaymentMonthFields'
+import {
+  PAYMENT_PAST_MONTHS,
+  PAYMENT_PREPAY_MONTHS,
+  money,
+  monthBounds,
+  shiftMonth,
+  type PaymentMonthOption,
+} from '../paymentMonths'
+import { SalaryShiftFields } from '../../salary/components/SalaryShiftFields'
+import { useSalaryMutations, useSalaryPicker } from '../../salary/salaryApi'
 import { SkeletonList, SkeletonStats } from '../../../components/ui/Skeleton'
 
 const DEFAULT_END = todayDate()
@@ -104,26 +115,6 @@ const EXPENSE_FORM_CATEGORY_CODES = new Set([
 const isExpenseFormCategory = (category: { system_code: string | null }) =>
   EXPENSE_FORM_CATEGORY_CODES.has(category.system_code ?? '')
 
-const PLATFORM_PAST_MONTHS = 3
-const PLATFORM_PREPAY_MONTHS = 3
-
-function parseMonth(month: string) {
-  const [year = 0, monthIndex = 1] = month.split('-').map(Number)
-  return [year, monthIndex] as const
-}
-
-function monthBounds(month: string) {
-  const [year, monthIndex] = parseMonth(month)
-  const lastDay = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate()
-  return { start: `${month}-01`, end: `${month}-${String(lastDay).padStart(2, '0')}` }
-}
-
-function shiftMonth(month: string, delta: number) {
-  const [year, monthIndex] = parseMonth(month)
-  const date = new Date(Date.UTC(year, monthIndex - 1 + delta, 1))
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
 function platformMonthPaidAmount(month: string, payments: PlatformPaymentPeriod[]) {
   const { start, end } = monthBounds(month)
   return payments.reduce((total, payment) => {
@@ -137,24 +128,17 @@ function platformMonthPaidAmount(month: string, payments: PlatformPaymentPeriod[
   }, 0)
 }
 
-type PlatformMonthOption = { month: string; paid: number; remaining: number; full: boolean }
-
-function platformMonthOption(month: string, payments: PlatformPaymentPeriod[], fee: number): PlatformMonthOption {
+function platformMonthOption(month: string, payments: PlatformPaymentPeriod[], fee: number): PaymentMonthOption {
   const paid = platformMonthPaidAmount(month, payments)
   const remaining = fee > 0 ? Math.max(0, Math.round((fee - paid) * 100) / 100) : 0
   return { month, paid, remaining, full: fee > 0 ? remaining <= 0 : paid > 0 }
 }
 
-function formatPlatformMonth(month: string, t: (key: string) => string) {
-  const [year, monthIndex] = parseMonth(month)
-  return `${t(`finance.month.${String(monthIndex).padStart(2, '0')}`)} ${year}`
-}
-
 function platformMonthOptions(payments: PlatformPaymentPeriod[], fee: number) {
   const currentMonth = todayDate().slice(0, 7)
-  const lastMonth = shiftMonth(currentMonth, PLATFORM_PREPAY_MONTHS)
-  const options: PlatformMonthOption[] = []
-  for (let month = shiftMonth(currentMonth, -PLATFORM_PAST_MONTHS); month <= lastMonth; month = shiftMonth(month, 1)) {
+  const lastMonth = shiftMonth(currentMonth, PAYMENT_PREPAY_MONTHS)
+  const options: PaymentMonthOption[] = []
+  for (let month = shiftMonth(currentMonth, -PAYMENT_PAST_MONTHS); month <= lastMonth; month = shiftMonth(month, 1)) {
     options.push(platformMonthOption(month, payments, fee))
   }
   return options
@@ -204,72 +188,6 @@ function readPlatformPeriod(
 
   return monthBounds(month)
 }
-
-function PlatformPeriodFields({
-  fee,
-  month,
-  onMonthChange,
-  option,
-  options,
-  t,
-}: {
-  fee: number
-  month: string
-  onMonthChange: (month: string) => void
-  option: PlatformMonthOption | null
-  options: PlatformMonthOption[]
-  t: (key: string) => string
-}) {
-  return (
-    <div className="grid gap-1.5 md:col-span-2">
-      <label className="grid gap-1.5 text-sm font-medium text-slate-700 md:max-w-[calc(50%-0.375rem)]">
-        <span>{t('finance.platformPaymentMonth')}</span>
-        <select
-          className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm"
-          name="platform_period_month"
-          onChange={(event) => onMonthChange(event.target.value)}
-          required
-          value={month}
-        >
-          <option disabled value="">
-            {t('finance.selectPlatformMonth')}
-          </option>
-          {options.map((item) => (
-            <option disabled={item.full} key={item.month} value={item.month}>
-              {formatPlatformMonth(item.month, t)}
-              {item.full
-                ? ` — ${t('finance.platformMonthPaid')}`
-                : item.paid > 0 && fee > 0
-                  ? ` — ${t('finance.platformMonthLeft')} ${money(item.remaining)}`
-                  : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      {option && fee > 0 ? (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-          <span className="text-slate-600">
-            {t('finance.platformMonthlyFee')}: <span className="font-semibold text-slate-950">{money(fee)}</span>
-          </span>
-          <span className="text-slate-600">
-            {t('finance.platformMonthPaidAmount')}: <span className="font-semibold text-slate-950">{money(option.paid)}</span>
-          </span>
-          <span className="text-slate-600">
-            {t('finance.platformMonthRemaining')}: <span className="font-semibold text-emerald-700">{money(option.remaining)}</span>
-          </span>
-        </div>
-      ) : null}
-      <span className="text-xs font-normal text-slate-500">{t('finance.platformPrepaymentHint')}</span>
-    </div>
-  )
-}
-
-const formatPlainMoney = (value: number | null | undefined) =>
-  new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(
-    value ?? 0,
-  )
-
-const money = (value: number | null | undefined) => `${formatPlainMoney(value)} ${getCurrencySymbol()}`
 
 const formatUsageDuration = (hours: number | null | undefined, t: (value: string) => string) => {
   const totalMinutes = Math.round(Math.max(0, hours ?? 0) * 60)
@@ -1382,6 +1300,8 @@ function MoneyForm({
   const platformFee = Number(financeSettings.data?.monthly_platform_fee ?? 0)
   const platformMonth = usePlatformMonthPicker(platformPayments.data ?? [], platformFee)
   const platformShareMutations = usePlatformShareMutations(organizationId)
+  const salary = useSalaryPicker(type === 'expense' ? organizationId : null)
+  const salaryMutations = useSalaryMutations(organizationId)
   const incomeMutations = useIncomeMutations(organizationId)
   const expenseMutations = useExpenseMutations(organizationId)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -1393,6 +1313,10 @@ function MoneyForm({
   )
   const selectedCategory = visibleCategories?.find((category) => category.id === selectedCategoryId)
   const isPlatformPayment = selectedCategory?.system_code === 'platform_share_payment'
+  const isSalary = selectedCategory?.system_code === 'salary'
+  // Разовая выплата без смены сохраняется обычным расходом.
+  const isShiftSalary = isSalary && Boolean(salary.templateId)
+  const monthPicker = isPlatformPayment && platformFee > 0 ? platformMonth : isShiftSalary ? salary : null
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (isSubmitting) return
@@ -1428,6 +1352,19 @@ function MoneyForm({
             reference: input.title,
             comment: input.description,
           })
+        } else if (isShiftSalary) {
+          if (!salary.month) return
+          await salaryMutations.pay.mutateAsync({
+            requestId: expenseIdempotencyKey.current,
+            shiftTemplateId: salary.templateId,
+            month: salary.month,
+            amount: input.amount,
+            paymentMethod: input.paymentMethod,
+            paidDate: input.paidDate,
+            recipient: input.recipientOrSupplier,
+            reference: input.title,
+          })
+          expenseIdempotencyKey.current = crypto.randomUUID()
         } else {
           await expenseMutations.createExpense.mutateAsync({
             ...input,
@@ -1440,6 +1377,7 @@ function MoneyForm({
       formElement.reset()
       setSelectedCategoryId('')
       platformMonth.reset()
+      salary.reset()
       onCreated?.()
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : t('finance.expenseSaveFailed'))
@@ -1453,18 +1391,18 @@ function MoneyForm({
   const isPending =
     type === 'income'
       ? incomeMutations.createManualIncome.isPending
-      : expenseMutations.createExpense.isPending || platformShareMutations.reportPeriodPayment.isPending || isSubmitting
+      : expenseMutations.createExpense.isPending || platformShareMutations.reportPeriodPayment.isPending || isSubmitting || (isSalary && salary.isLoading)
 
   return (
     <form className="grid gap-3 rounded-md border border-slate-200 bg-white p-4" onSubmit={handleSubmit}>
       <div className="grid gap-3 md:grid-cols-2">
         <Input label="Название" name="title" required />
-        {isPlatformPayment && platformFee > 0 ? (
+        {monthPicker ? (
           <Input
-            defaultValue={platformMonth.option?.remaining || ''}
-            key={`platform-amount-${platformMonth.month}-${platformMonth.option?.remaining ?? 0}`}
+            defaultValue={monthPicker.option?.remaining || ''}
+            key={`amount-${isShiftSalary ? salary.templateId : 'platform'}-${monthPicker.month}-${monthPicker.option?.remaining ?? 0}`}
             label="Сумма"
-            max={platformMonth.option?.remaining || undefined}
+            max={monthPicker.option?.remaining || undefined}
             min="0.01"
             name="amount"
             onInput={(event) => event.currentTarget.setCustomValidity('')}
@@ -1491,7 +1429,7 @@ function MoneyForm({
           </select>
         </label>
         {isPlatformPayment ? (
-          <PlatformPeriodFields
+          <PaymentMonthFields
             fee={platformFee}
             month={platformMonth.month}
             onMonthChange={platformMonth.setMonth}
@@ -1500,6 +1438,7 @@ function MoneyForm({
             t={t}
           />
         ) : null}
+        {isSalary ? <SalaryShiftFields allowOneOff picker={salary} /> : null}
         <label className="grid gap-1.5 text-sm font-medium text-slate-700">
           <span>Метод оплаты</span>
           <select className="min-h-11 rounded-md border border-slate-200 bg-white px-3 text-sm" name="payment_method">
@@ -1623,7 +1562,7 @@ function ExpenseTransactionModal({
             </select>
           </label>
           {isEdit && isPlatformPayment ? (
-            <PlatformPeriodFields
+            <PaymentMonthFields
               fee={platformFee}
               month={platformMonth.month}
               onMonthChange={platformMonth.setMonth}

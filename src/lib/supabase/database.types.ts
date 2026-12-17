@@ -2419,6 +2419,42 @@ export type Database = {
         }
         Returns: PlatformSharePaymentRow
       }
+      get_salary_overview: {
+        Args: { target_organization_id: string }
+        Returns: unknown
+      }
+      set_shift_salary: {
+        Args: {
+          target_organization_id: string
+          target_shift_template_id: string
+          target_from_month: string
+          target_monthly_amount: number
+        }
+        Returns: undefined
+      }
+      pay_shift_salary: {
+        Args: {
+          target_request_id: string
+          target_organization_id: string
+          target_shift_template_id: string
+          target_month: string
+          target_amount: number
+          target_payment_method: FinancePaymentMethod
+          target_paid_date: string
+          target_recipient?: string | null
+          target_reference?: string | null
+          target_description?: string | null
+        }
+        Returns: FinanceTransactionRow
+      }
+      assign_salary_expense: {
+        Args: {
+          target_transaction_id: string
+          target_shift_template_id: string
+          target_month: string
+        }
+        Returns: undefined
+      }
       report_platform_period_payment: {
         Args: {
           target_organization_id: string

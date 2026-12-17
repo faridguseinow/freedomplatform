@@ -19,10 +19,12 @@ import {
   ShieldCheck,
   UserMinus,
   UserRoundCheck,
+  Wallet,
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { EmptyState } from '../../../components/common/EmptyState'
 import { Button } from '../../../components/ui/Button'
@@ -31,6 +33,7 @@ import { Modal, ModalCloseButton } from '../../../components/ui/Modal'
 import { useAuth } from '../../../hooks/useAuth'
 import { ResetUserMfaSection } from '../../auth/components/OrganizationMfaControls'
 import { useI18n } from '../../../lib/i18n/I18nContext'
+import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { supabase } from '../../../lib/supabase/client'
 import type {
   AvailableUserSearchResult,
@@ -550,10 +553,19 @@ export function AdminEmployeesPage() {
           </div>
         </div>
 
-        <Button className="shrink-0" onClick={openAddModal} type="button">
-          <Plus aria-hidden="true" className="size-4" />
-          Добавить сотрудника
-        </Button>
+        <div className="grid shrink-0 gap-2 sm:grid-cols-2 lg:flex">
+          <Link
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
+            to={getTenantRoutePath('/admin/employees/salary', currentOrganization.slug)}
+          >
+            <Wallet aria-hidden="true" className="size-4" />
+            {t('salary.title')}
+          </Link>
+          <Button onClick={openAddModal} type="button">
+            <Plus aria-hidden="true" className="size-4" />
+            Добавить сотрудника
+          </Button>
+        </div>
       </header>
 
       <div className="flex items-center gap-2">

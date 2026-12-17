@@ -8,6 +8,12 @@ export type ShiftTemplateInput = Omit<
   'id' | 'created_at' | 'updated_at'
 >
 
+/** «День открытия» — разовый шаблон, а не обычная смена. */
+export const isOpeningTemplateName = (name: string | null | undefined) => {
+  const normalized = name?.trim().toLowerCase()
+  return normalized === 'день открытия' || normalized === 'opening ceremony' || normalized === 'opening day'
+}
+
 const select = 'id,organization_id,name,start_time,end_time,crosses_midnight,sort_order,is_active,expected_duration_minutes,late_close_grace_minutes,created_by,created_at,updated_at'
 
 export function useShiftTemplates(organizationId: string | null, activeOnly = false) {

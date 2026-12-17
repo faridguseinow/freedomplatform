@@ -2,6 +2,14 @@
 /* Ключ перевода лежит в locales/manual.*.json и en.json (serverError.*). */
 
 export const SERVER_ERROR_EXACT: Record<string, string> = {
+  "Only organization admins can manage salaries.": "serverError.salaryForbidden",
+  "Shift template was not found.": "serverError.shiftTemplateNotFound",
+  "Salary month is invalid.": "serverError.salaryMonthInvalid",
+  "Salary amount is invalid.": "serverError.salaryAmountInvalid",
+  "Salary is not set for this shift and month.": "serverError.salaryNotSet",
+  "Salary payment exceeds the remaining amount for this month.": "serverError.salaryExceeds",
+  "Salary payment is invalid.": "serverError.salaryPaymentInvalid",
+  "This expense cannot be assigned to a salary.": "serverError.salaryAssignInvalid",
   "Invitations are disabled in the demo.": "serverError.inviteDemo",
   "You cannot invite users to this organization.": "serverError.inviteForbidden",
   "This account is deactivated.": "serverError.inviteDeactivated",

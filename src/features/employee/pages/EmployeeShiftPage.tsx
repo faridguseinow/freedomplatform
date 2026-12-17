@@ -28,7 +28,7 @@ import { useAuth } from '../../../hooks/useAuth'
 import { useI18n } from '../../../lib/i18n/I18nContext'
 import { getTenantRoutePath } from '../../../lib/routing/appHost'
 import { cn } from '../../../lib/utils/cn'
-import { useShiftTemplates } from '../../shifts/shiftTemplatesApi'
+import { isOpeningTemplateName, useShiftTemplates } from '../../shifts/shiftTemplatesApi'
 import {
   useCurrentEmployeeShift,
   useEmployeeShiftMutations,
@@ -51,11 +51,6 @@ const formatDuration = (openedAt: string | undefined, nowMs: number, t: (key: st
   const minutes = Math.max(0, Math.floor((nowMs - new Date(openedAt).getTime()) / 60_000))
   const hours = Math.floor(minutes / 60)
   return t('common.durationHoursMinutes', { hours, minutes: minutes % 60 })
-}
-
-const isOpeningTemplateName = (name: string | null | undefined) => {
-  const normalized = name?.trim().toLowerCase()
-  return normalized === 'день открытия' || normalized === 'opening ceremony' || normalized === 'opening day'
 }
 
 const matchesShiftNumber = (template: ShiftTemplateRow, number: 1 | 2) => {

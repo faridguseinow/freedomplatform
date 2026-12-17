@@ -4,7 +4,7 @@ import { FilterMenu } from '../../../components/ui/FilterMenu'
 import { getCurrencySymbol } from '../../../lib/money/currency'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Archive, Edit3, Gift, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react'
+import { Archive, ChartNoAxesColumn, Edit3, Gift, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react'
 import { CatalogImage } from '../../../components/common/CatalogImage'
 import { useMemo, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
@@ -26,8 +26,10 @@ import {
   useComboAvailability,
   useComboComponents,
   useComboMutations,
+  useComboUsage,
   useCombos,
 } from '../catalog/comboApi'
+import { ComboUsageStats } from '../components/ComboUsageStats'
 import { uploadCatalogImage } from '../catalog/imageUpload'
 import { SkeletonList } from '../../../components/ui/Skeleton'
 
@@ -57,9 +59,17 @@ const comboSchema = z.object({
 
 type ComboFormValues = z.infer<typeof comboSchema>
 type StatusFilter = ComboStatus | 'all'
+type ComboSort = 'manual' | 'popular'
 
 const formatNumber = (value: number | null | undefined) =>
   new Intl.NumberFormat(getCurrentLocale(), { maximumFractionDigits: 2 }).format(value ?? 0)
+
+const formatDay = (value: string) => {
+  const date = new Date(value)
+  return [date.getDate(), date.getMonth() + 1, date.getFullYear() % 100]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('.')
+}
 
 export function AdminCombosPage() {
   const { organizationId, user } = useAuth()
@@ -67,12 +77,14 @@ export function AdminCombosPage() {
   const combosQuery = useCombos(organizationId)
   const componentsQuery = useComboComponents(organizationId)
   const availabilityQuery = useComboAvailability(organizationId)
+  const usageQuery = useComboUsage(organizationId)
   const productsQuery = useProducts({ organizationId })
   const servicesQuery = useServices({ organizationId })
   const categoriesQuery = useCatalogCategories({ organizationId })
   const comboMutations = useComboMutations(organizationId)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
+  const [sort, setSort] = useState<ComboSort>('manual')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCombo, setEditingCombo] = useState<ComboRow | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -117,12 +129,15 @@ export function AdminCombosPage() {
   )
   const visibleCombos = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return combos.filter((combo) => {
+    const filtered = combos.filter((combo) => {
       if (statusFilter !== 'all' && combo.status !== statusFilter) return false
       if (!needle) return true
       return [combo.name, combo.description].filter(Boolean).join(' ').toLowerCase().includes(needle)
     })
-  }, [combos, search, statusFilter])
+    if (sort === 'manual') return filtered
+    const total = (combo: ComboRow) => usageQuery.data?.get(combo.id)?.total ?? 0
+    return filtered.sort((a, b) => total(b) - total(a))
+  }, [combos, search, sort, statusFilter, usageQuery.data])
 
   const componentSummary = (comboId: string) =>
     components
@@ -262,6 +277,11 @@ export function AdminCombosPage() {
         <Button onClick={openCreate} type="button"><Plus className="size-4" />Создать комбо</Button>
       </header>
 
+      {usageQuery.data ? <ComboUsageStats combos={combos} usage={usageQuery.data} /> : null}
+      {usageQuery.isError ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{usageQuery.error.message}</p>
+      ) : null}
+
       <div className="flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Поиск</span>
@@ -284,8 +304,20 @@ export function AdminCombosPage() {
               value: item,
               label: item === 'all' ? 'Все' : comboStatusLabel[item],
             })),
+          }, {
+            key: 'sort',
+            label: t('finance.filter.sort'),
+            defaultValue: 'manual',
+            value: sort,
+            options: [
+              { value: 'manual', label: t('combo.sortManual') },
+              { value: 'popular', label: t('combo.sortPopular') },
+            ],
           }]}
-          onApply={(values) => setStatusFilter((values.status ?? 'active') as StatusFilter)}
+          onApply={(values) => {
+            setStatusFilter((values.status ?? 'active') as StatusFilter)
+            setSort((values.sort ?? 'manual') as ComboSort)
+          }}
         />
       </div>
 
@@ -295,6 +327,7 @@ export function AdminCombosPage() {
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-1">
         {visibleCombos.map((combo) => {
           const availability = availabilityByCombo.get(combo.id)
+          const usage = usageQuery.data?.get(combo.id)
           const basePrice = regularPrice(combo.id)
           const discount = Math.max(0, basePrice - combo.sale_price)
           return (
@@ -323,6 +356,18 @@ export function AdminCombosPage() {
                     {availability?.is_available ? t('combo.available', { count: availability.available_quantity ?? '∞' }) : t('ui.net_v_nalichii_44fb78a')}
                   </span>
                 </div>
+                {usageQuery.data ? (
+                  <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-slate-600">
+                    <ChartNoAxesColumn aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    {usage ? (
+                      <span className="flex flex-wrap gap-x-2">
+                        <span className="whitespace-nowrap font-semibold text-slate-950">{t('combo.usageCount', { count: usage.total })}</span>
+                        <span className="whitespace-nowrap">{t('combo.usageCountRecent', { count: usage.recent })}</span>
+                        <span className="whitespace-nowrap">{t('combo.usageLast', { date: formatDay(usage.lastUsedAt) })}</span>
+                      </span>
+                    ) : <span>{t('combo.usageNever')}</span>}
+                  </p>
+                ) : null}
                 <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{componentSummary(combo.id) || 'Состав не заполнен.'}</p>
               </div>
               <div className="flex shrink-0 items-center gap-1">

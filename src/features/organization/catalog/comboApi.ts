@@ -67,6 +67,53 @@ export function useComboAvailability(organizationId: string | null) {
   })
 }
 
+export type ComboUsage = {
+  total: number
+  /** За последние 30 дней. */
+  recent: number
+  lastUsedAt: string
+}
+
+const USAGE_PAGE_SIZE = 1000
+const RECENT_USAGE_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Сколько раз продано каждое комбо. Удалённые из заказа и отменённые позиции не считаются. */
+export function useComboUsage(organizationId: string | null) {
+  return useQuery({
+    enabled: Boolean(organizationId),
+    queryKey: ['admin', 'combo-usage', organizationId],
+    queryFn: async () => {
+      const usage = new Map<string, ComboUsage>()
+      const recentFrom = Date.now() - RECENT_USAGE_MS
+
+      for (let from = 0; ; from += USAGE_PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('order_items')
+          .select('id,combo_id,quantity,added_at')
+          .eq('organization_id', organizationId!)
+          .eq('item_type', 'combo')
+          .eq('status', 'active')
+          .order('added_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + USAGE_PAGE_SIZE - 1)
+        if (error) throw toServerError(error)
+
+        for (const item of data) {
+          if (!item.combo_id) continue
+          const previous = usage.get(item.combo_id)
+          const quantity = Number(item.quantity)
+          usage.set(item.combo_id, {
+            total: (previous?.total ?? 0) + quantity,
+            recent: (previous?.recent ?? 0) + (Date.parse(item.added_at) >= recentFrom ? quantity : 0),
+            lastUsedAt: item.added_at,
+          })
+        }
+        if (data.length < USAGE_PAGE_SIZE) return usage
+      }
+    },
+  })
+}
+
 export function useComboMutations(organizationId: string | null) {
   const queryClient = useQueryClient()
   const invalidate = async () => {

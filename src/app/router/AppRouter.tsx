@@ -144,6 +144,11 @@ const AdminFinanceIncomePage = lazy(() =>
     default: module.AdminFinanceIncomePage,
   })),
 )
+const AdminSalaryPage = lazy(() =>
+  import('../../features/salary/pages/AdminSalaryPage').then((module) => ({
+    default: module.AdminSalaryPage,
+  })),
+)
 const AdminFinanceExpensesPage = lazy(() =>
   import('../../features/finance/pages/AdminFinancePages').then((module) => ({
     default: module.AdminFinanceExpensesPage,
@@ -306,6 +311,7 @@ const organizationRoutes = (rootPath: string) => (
           <Route element={lazyPage(<AdminNotificationSettingsPage />)} path="notification-settings" />
           <Route element={lazyPage(<AdminHelpPage />)} path="help" />
           <Route element={<FinanceAccessGuard />}>
+            <Route element={lazyPage(<AdminSalaryPage />)} path="employees/salary" />
             <Route element={lazyPage(<AdminFinancePage />)} path="finance" />
             <Route element={lazyPage(<AdminFinanceIncomePage />)} path="finance/income" />
             <Route element={lazyPage(<AdminFinanceExpensesPage />)} path="finance/expenses" />
