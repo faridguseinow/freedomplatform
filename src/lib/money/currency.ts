@@ -1,4 +1,5 @@
 import { getCurrentLocale } from '../i18n/translator'
+import { CURRENCY_SYMBOLS } from './currencySymbols'
 
 export const DEFAULT_CURRENCY_CODE = 'AZN'
 
@@ -16,15 +17,6 @@ export function setCurrentCurrencyCode(value: string | null | undefined) {
 
 export function getCurrentCurrencyCode() {
   return currentCurrencyCode
-}
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  AZN: '₼',
-  EUR: '€',
-  GBP: '£',
-  RUB: '₽',
-  TRY: '₺',
-  USD: '$',
 }
 
 /** Short sign shown next to amounts, e.g. "₼" for manat; unknown currencies fall back to their code. */

@@ -1,25 +1,11 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import App from './App'
-import { loadInitialLanguages } from './lib/i18n/i18n'
-import { captureInstallPrompt } from './lib/pwa/installPrompt'
-import { startSplashLifecycle } from './lib/pwa/splash'
-import { applyTheme, getStoredTheme } from './lib/theme/theme'
-import { applyAccent, getStoredAccent } from './lib/theme/accent'
+import { getPublicMenuSlug } from './lib/routing/appHost'
 import './styles/global.css'
 
-applyTheme(getStoredTheme())
-applyAccent(getStoredAccent())
-captureInstallPrompt()
+// Гость, открывший меню по QR-коду, не скачивает приложение для сотрудников: это отдельные файлы.
+const menuSlug = getPublicMenuSlug(window.location.hostname, window.location.pathname)
 
-// Сначала каталоги переводов (под заставкой), затем интерфейс — без мелькания непереведённого текста.
-void loadInitialLanguages()
-  .catch(() => undefined)
-  .then(() => {
-    createRoot(document.getElementById('root')!).render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    )
-    startSplashLifecycle()
-  })
+if (menuSlug) {
+  void import('./features/public-menu/bootstrapPublicMenu').then((module) => module.bootstrapPublicMenu(menuSlug))
+} else {
+  void import('./bootstrapApp').then((module) => module.bootstrapApp())
+}

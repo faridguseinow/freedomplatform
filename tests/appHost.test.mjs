@@ -5,6 +5,8 @@ import {
   getOrganizationUrl,
   getPlatformAdminUrl,
   getPlatformRoutePath,
+  getPublicMenuProductionUrl,
+  getPublicMenuSlug,
   getTenantRoutePath,
   isReservedOrganizationSlug,
   isValidOrganizationSlug,
@@ -108,4 +110,16 @@ test('uses slug-prefixed route paths in legacy mode', () => {
   assert.equal(getTenantRoutePath('/employee/menu', 'demo'), '/demo/employee/menu')
   assert.equal(getPlatformRoutePath('/finance'), '/platform/finance')
   delete globalThis.window
+})
+
+test('opens the guest menu on <slug>menu hosts and /menu/<slug> locally', () => {
+  assert.deepEqual(parseAppHostname('theligamenu.freedomplatform.cc'), { mode: 'public-menu', slug: 'theliga' })
+  assert.deepEqual(parseAppHostname('menu.freedomplatform.cc'), { mode: 'unknown' })
+  assert.deepEqual(parseAppHostname('club-menu.freedomplatform.cc'), { mode: 'unknown' })
+  assert.equal(getPublicMenuSlug('theligamenu.freedomplatform.cc', '/'), 'theliga')
+  assert.equal(getPublicMenuSlug('theliga.freedomplatform.cc', '/menu/demo'), null)
+  assert.equal(getPublicMenuSlug('localhost', '/menu/theliga'), 'theliga')
+  assert.equal(getPublicMenuSlug('localhost', '/theliga/employee/menu'), null)
+  assert.equal(getPublicMenuProductionUrl('theliga'), 'https://theligamenu.freedomplatform.cc')
+  assert.equal(isValidOrganizationSlug('theligamenu'), false)
 })

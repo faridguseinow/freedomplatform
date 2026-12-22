@@ -121,6 +121,7 @@ const sectionLabels: Record<string, string> = {
   '/admin/inventory/documents': 'Документы склада',
   '/admin/combos': 'Комбо',
   '/admin/promotions': 'promotions.nav',
+  '/admin/online-menu': 'onlineMenu.nav',
   '/admin/orders': 'Заказы',
   '/admin/debts': 'Долги',
   '/admin/adjustment-requests': 'Исправления',

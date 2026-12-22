@@ -20,9 +20,13 @@ export const RESERVED_SUBDOMAINS = [
 const reservedSubdomains = new Set<string>(RESERVED_SUBDOMAINS)
 const organizationSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+/** Онлайн-меню клуба для гостей: theligamenu.freedomplatform.cc → клуб theliga. */
+const PUBLIC_MENU_SUFFIX = 'menu'
+
 export type AppHostContext =
   | { mode: 'platform-admin' }
   | { mode: 'tenant'; slug: string }
+  | { mode: 'public-menu'; slug: string }
   | { mode: 'legacy' }
   | { mode: 'unknown' }
 
@@ -52,7 +56,12 @@ export const isReservedOrganizationSlug = (slug: string) =>
 
 export const isValidOrganizationSlug = (slug: string) => {
   const normalizedSlug = slug.trim().toLowerCase()
-  return organizationSlugPattern.test(normalizedSlug) && !isReservedOrganizationSlug(normalizedSlug)
+  return (
+    organizationSlugPattern.test(normalizedSlug) &&
+    !isReservedOrganizationSlug(normalizedSlug) &&
+    // Такой адрес открывает онлайн-меню другого клуба (см. parseAppHostname).
+    !normalizedSlug.endsWith(PUBLIC_MENU_SUFFIX)
+  )
 }
 
 export function parseAppHostname(
@@ -86,11 +95,41 @@ export function parseAppHostname(
       organizationSlugPattern.test(subdomain) &&
       !isReservedOrganizationSlug(subdomain)
     ) {
+      if (subdomain.endsWith(PUBLIC_MENU_SUFFIX)) {
+        const menuSlug = subdomain.slice(0, -PUBLIC_MENU_SUFFIX.length)
+        return organizationSlugPattern.test(menuSlug)
+          ? { mode: 'public-menu', slug: menuSlug }
+          : { mode: 'unknown' }
+      }
       return { mode: 'tenant', slug: subdomain }
     }
   }
 
   return { mode: 'unknown' }
+}
+
+/**
+ * Slug клуба, если открыто онлайн-меню для гостей, иначе null.
+ * На localhost и vercel.app поддоменов нет, поэтому там меню открывается по пути /menu/<slug>.
+ */
+export function getPublicMenuSlug(hostname: string, pathname: string, baseDomain = PLATFORM_BASE_DOMAIN) {
+  const host = parseAppHostname(hostname, baseDomain)
+  if (host.mode === 'public-menu') return host.slug
+  if (host.mode !== 'legacy') return null
+  const slug = pathname.match(/^\/menu\/([^/]+)\/?$/)?.[1]?.toLowerCase()
+  return slug && organizationSlugPattern.test(slug) ? slug : null
+}
+
+/** Постоянный адрес онлайн-меню: он печатается в QR-коде. */
+export const getPublicMenuProductionUrl = (slug: string) =>
+  `https://${slug.trim().toLowerCase()}${PUBLIC_MENU_SUFFIX}.${normalizeBaseDomain(PLATFORM_BASE_DOMAIN)}`
+
+/** Ссылка «открыть меню»: на localhost и vercel.app ведёт в эту же сборку. */
+export function getPublicMenuUrl(slug: string) {
+  const location = getBrowserLocation()
+  return location && parseAppHostname(location.hostname).mode === 'legacy'
+    ? `${location.origin}/menu/${slug}`
+    : getPublicMenuProductionUrl(slug)
 }
 
 export const getCurrentAppHost = (): AppHostContext => {

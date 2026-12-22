@@ -1,4 +1,4 @@
-import { ChevronDown, Package, Search, X } from 'lucide-react'
+import { ChevronRight, Package, Search, X } from 'lucide-react'
 import React from 'react'
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import { cn } from '../../../lib/utils/cn'
@@ -14,6 +14,7 @@ import {
 } from '../catalog/employeeCatalogApi'
 import { formatAzn } from './helpers/format'
 import { CatalogImage } from '../../../components/common/CatalogImage'
+import { ComboDetailsModal, type ComboComponentView } from './ComboDetailsModal'
 
 type MenuItem = {
   id: string
@@ -27,7 +28,8 @@ type MenuItem = {
   trackStock?: boolean | null
   unitName?: string | null
   availableQuantity?: number | null
-  componentsNames?: string[]
+  description?: string | null
+  components?: ComboComponentView[]
 }
 
 type ComboPreviewEntry = Record<string, unknown>
@@ -40,6 +42,33 @@ const readPreviewName = (entry: ComboPreviewEntry) => {
 
 const readPreviewQuantity = (entry: ComboPreviewEntry) =>
   entry.quantity ?? entry.qty ?? entry.count ?? entry.amount ?? entry.component_quantity ?? null
+
+const toPositiveNumber = (value: unknown) => {
+  const numeric = Number(value)
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null
+}
+
+const readPreviewComponents = (preview: unknown): ComboComponentView[] => {
+  try {
+    const raw = Array.isArray(preview) ? preview : typeof preview === 'string' ? JSON.parse(preview) : []
+    if (!Array.isArray(raw)) return []
+    return raw
+      .map((entry: ComboPreviewEntry) => {
+        const name = readPreviewName(entry)
+        if (!name) return null
+        const type = entry.type ?? entry.component_type
+        return {
+          name,
+          type: type === 'product' || type === 'service' ? type : null,
+          quantity: toPositiveNumber(readPreviewQuantity(entry)),
+          includedMinutes: toPositiveNumber(entry.included_minutes),
+        }
+      })
+      .filter((component): component is ComboComponentView => Boolean(component))
+  } catch {
+    return []
+  }
+}
 
 const LOW_STOCK_THRESHOLD = 5
 
@@ -58,10 +87,9 @@ export function EmployeeMenuPage() {
   const productsQuery = useEmployeeProducts({ organizationId })
   const servicesQuery = useEmployeeServices({ organizationId })
   const combosQuery = useEmployeeCombos({ organizationId })
-  const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>({})
+  const [openComboId, setOpenComboId] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState('')
   const [activeCategory, setActiveCategory] = React.useState<string | null>(null)
-  const toggleExpanded = (id: string) => setExpandedIds((s) => ({ ...s, [id]: !s[id] }))
 
   const loading = productsQuery.isLoading || servicesQuery.isLoading || combosQuery.isLoading
   const error = productsQuery.error || servicesQuery.error || combosQuery.error
@@ -110,42 +138,18 @@ export function EmployeeMenuPage() {
       categoryId: s.category_id ?? null,
       sortOrder: s.sort_order ?? 0,
     })),
-    ...combos.map((c) => {
-      // try to parse component_preview to an array of component names with quantities
-      let componentsNames: string[] = []
-      try {
-        const preview = c.component_preview
-        const raw = Array.isArray(preview)
-          ? preview
-          : typeof preview === 'string'
-            ? JSON.parse(preview)
-            : []
-        if (Array.isArray(raw)) {
-          componentsNames = raw
-            .map((x: ComboPreviewEntry) => {
-              const name = readPreviewName(x)
-              const qty = readPreviewQuantity(x)
-              if (!name) return null
-              return qty ? `${name} ×${String(qty)}` : name
-            })
-            .filter((name): name is string => Boolean(name))
-        }
-      } catch {
-        componentsNames = []
-      }
-
-      return {
-        id: `c-${c.id}`,
-        name: c.name,
-        price: c.sale_price,
-        type: 'combo' as const,
-        imagePath: c.image_path ?? null,
-        categoryId: c.category_id ?? null,
-        availableQuantity: c.available_quantity ?? null,
-        sortOrder: 0,
-        componentsNames,
-      }
-    }),
+    ...combos.map((c) => ({
+      id: `c-${c.id}`,
+      name: c.name,
+      price: c.sale_price,
+      type: 'combo' as const,
+      imagePath: c.image_path ?? null,
+      categoryId: c.category_id ?? null,
+      availableQuantity: c.available_quantity ?? null,
+      sortOrder: 0,
+      description: c.description ?? null,
+      components: readPreviewComponents(c.component_preview),
+    })),
   ]
 
   // Group items by category id
@@ -220,6 +224,9 @@ export function EmployeeMenuPage() {
     low: 'border-amber-200 bg-amber-50 text-amber-800',
     out: 'border-red-200 bg-red-50 text-red-700',
   }
+
+  const openCombo = openComboId ? items.find((it) => it.id === openComboId) ?? null : null
+  const openComboStock = openCombo ? getStock(openCombo) : null
 
   return (
     <div className="grid content-start gap-3 p-1 sm:p-2">
@@ -299,18 +306,11 @@ export function EmployeeMenuPage() {
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {list.map((it) => {
                 const isCombo = it.type === 'combo'
-                const isExpanded = Boolean(expandedIds[it.id])
                 const stock = getStock(it)
                 const isOut = stock.state === 'out'
 
-                return (
-                  <li
-                    className={cn(
-                      'grid min-w-0 content-start overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition hover:border-emerald-200',
-                      isOut && 'opacity-60',
-                    )}
-                    key={it.id}
-                  >
+                const cardBody = (
+                  <>
                     <div className="relative aspect-[4/3] w-full bg-slate-50">
                       <CatalogImage
                         alt={it.name}
@@ -342,27 +342,38 @@ export function EmployeeMenuPage() {
                         ) : null}
                       </div>
 
-                      {isCombo && it.componentsNames && it.componentsNames.length ? (
-                        <div className="border-t border-slate-200 pt-2">
-                          <button
-                            aria-expanded={isExpanded}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
-                            onClick={() => toggleExpanded(it.id)}
-                            type="button"
-                          >
-                            {isExpanded ? t("ui.skryt_sostav_b6ce3e4") : t("ui.pokazat_sostav_c7d645e")}
-                            <ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform', isExpanded && 'rotate-180')} />
-                          </button>
-                          {isExpanded ? (
-                            <ul className="mt-1.5 grid gap-1 text-xs text-slate-600">
-                              {it.componentsNames.map((n: string, idx: number) => (
-                                <li className="truncate" key={idx}>{n}</li>
-                              ))}
-                            </ul>
-                          ) : null}
-                        </div>
+                      {isCombo ? (
+                        <span className="flex items-center justify-between gap-1 border-t border-slate-200 pt-2 text-xs font-medium text-emerald-700">
+                          {t('ui.pokazat_sostav_c7d645e')}
+                          <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </span>
                       ) : null}
                     </div>
+                  </>
+                )
+
+                const cardClassName = cn(
+                  'grid min-w-0 content-start overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition hover:border-emerald-200',
+                  isOut && 'opacity-60',
+                )
+
+                return isCombo ? (
+                  <li className="min-w-0" key={it.id}>
+                    <button
+                      aria-haspopup="dialog"
+                      className={cn(
+                        cardClassName,
+                        'group size-full text-left hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 active:translate-y-0',
+                      )}
+                      onClick={() => setOpenComboId(it.id)}
+                      type="button"
+                    >
+                      {cardBody}
+                    </button>
+                  </li>
+                ) : (
+                  <li className={cardClassName} key={it.id}>
+                    {cardBody}
                   </li>
                 )
               })}
@@ -370,6 +381,21 @@ export function EmployeeMenuPage() {
           </section>
         )
       })}
+
+      {openCombo ? (
+        <ComboDetailsModal
+          combo={{
+            name: openCombo.name,
+            price: openCombo.price,
+            imagePath: openCombo.imagePath,
+            description: openCombo.description ?? null,
+            components: openCombo.components ?? [],
+            stockLabel: openComboStock?.label ?? null,
+            stockClassName: openComboStock ? stockBadgeClassName[openComboStock.state] : null,
+          }}
+          onClose={() => setOpenComboId(null)}
+        />
+      ) : null}
     </div>
   )
 }

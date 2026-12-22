@@ -119,12 +119,23 @@
     <div class="splash-bar"></div>
     <p class="splash-powered" id="splash-powered" hidden>Freedom Platform</p>
   </div>
+  <!-- Онлайн-меню клуба для гостей: без заставки и названия платформы -->
+  <script>
+    if (/^[a-z0-9-]+menu\./.test(location.hostname) || /^\/menu\/[^/]+\/?$/.test(location.pathname)) {
+      document.title = 'Menu'
+      document.documentElement.classList.remove('theme-dark')
+      document.documentElement.style.colorScheme = 'light'
+      document.querySelector('link[rel="manifest"]').remove()
+      document.querySelector('meta[name="theme-color"]').content = '#ffffff'
+      document.getElementById('app-splash').remove()
+    }
+  </script>
   <!-- Заставка клуба: логотип, название и приветствие по времени суток (из localStorage, до загрузки JS) -->
   <script>
     try {
       var brand = JSON.parse(localStorage.getItem('freedom-platform:brand') || 'null')
       var path = location.pathname
-      if (brand && brand.name && (brand.scope === '/' || path === brand.scope || path.indexOf(brand.scope + '/') === 0)) {
+      if (document.getElementById('app-splash') && brand && brand.name && (brand.scope === '/' || path === brand.scope || path.indexOf(brand.scope + '/') === 0)) {
         if (brand.splashLogo) document.getElementById('splash-logo').src = brand.splashLogo
         document.getElementById('splash-name').textContent = brand.name
         document.getElementById('app-splash').setAttribute('aria-label', brand.name)

@@ -13,6 +13,7 @@ import {
   Mail,
   MapPin,
   Package,
+  QrCode,
   ReceiptText,
   Settings,
   Shapes,
@@ -67,6 +68,12 @@ export const adminNavItems: NavItem[] = [
     icon: LayoutDashboard,
     end: true,
     mobileOrder: 0,
+  },
+  {
+    label: 'onlineMenu.nav',
+    path: '/admin/online-menu',
+    icon: QrCode,
+    mobile: false,
   },
   {
     label: 'Сотрудники',

@@ -1342,6 +1342,27 @@ export type PromotionTableRow = {
   updated_at: string
 }
 
+/** Онлайн-меню клуба для гостей (supabase/migrations/202612220001_public_menu.sql). */
+export type OrganizationPublicMenuRow = {
+  organization_id: string
+  is_enabled: boolean
+  is_published: boolean
+  tagline: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PublicMenuItemRow = {
+  organization_id: string
+  item_kind: 'category' | 'product' | 'service' | 'combo'
+  item_id: string
+  is_visible: boolean | null
+  is_featured: boolean
+  title: string | null
+  description: string | null
+  updated_at: string
+}
+
 type TableDefinition<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row
   Insert: Insert
@@ -1364,6 +1385,8 @@ export type Database = {
       >
       platform_emails: TableDefinition<PlatformEmailRow>
       promotions: TableDefinition<PromotionTableRow>
+      organization_public_menus: TableDefinition<OrganizationPublicMenuRow>
+      public_menu_items: TableDefinition<PublicMenuItemRow>
       platform_user_roles: TableDefinition<
         PlatformUserRoleRow,
         PlatformUserRoleRow,
@@ -1605,6 +1628,14 @@ export type Database = {
       finance_dashboard_summary: { Row: FinanceDashboardSummaryRow; Relationships: [] }
     }
     Functions: {
+      set_public_menu_enabled: {
+        Args: { target_organization_id: string; target_enabled: boolean }
+        Returns: undefined
+      }
+      update_public_menu_settings: {
+        Args: { target_organization_id: string; target_published: boolean; target_tagline: string | null }
+        Returns: undefined
+      }
       platform_list_emails: {
         Args: {
           p_direction?: PlatformEmailDirection | null

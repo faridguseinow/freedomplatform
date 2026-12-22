@@ -1,5 +1,5 @@
 import { HelpLink } from '../../help/components/HelpLink'
-import { Building2, Gift, HandCoins, MapPin, Package, Shapes, Tags, Users, Info, KeyRound, Loader2, LockKeyhole, Settings, ShieldCheck, Warehouse } from 'lucide-react'
+import { Building2, Gift, HandCoins, MapPin, Package, QrCode, Shapes, Tags, Users, Info, KeyRound, Loader2, LockKeyhole, Settings, ShieldCheck, Warehouse } from 'lucide-react'
 import type { ChangeEvent } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { useFinancePinState, useSetFinancePin } from '../../finance/financeAcces
 import { getRawErrorMessage } from '../../../lib/errors/serverErrors'
 
 const mobileManagementLinks = [
+  { label: 'onlineMenu.nav', description: 'onlineMenu.dashboardHint', path: '/admin/online-menu', icon: QrCode },
   { label: 'Сотрудники', description: 'Управление сотрудниками и их доступом к организации.', path: '/admin/employees', icon: Users },
   { label: 'Категории', description: 'Группы для мест, товаров и услуг.', path: '/admin/categories', icon: Shapes },
   { label: 'Места', description: 'Столы, VIP-кабинеты, игровые зоны и другие локации.', path: '/admin/places', icon: MapPin },

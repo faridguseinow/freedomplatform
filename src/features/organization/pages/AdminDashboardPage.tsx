@@ -1,9 +1,11 @@
 import { getCurrentLocale } from '../../../lib/i18n/translator'
 import {
   BriefcaseBusiness,
+  ChevronRight,
   Eye,
   HelpCircle,
   LayoutDashboard,
+  QrCode,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -265,6 +267,18 @@ export function AdminDashboardPage() {
           </div>
         </div>
       </header>
+
+      <Link
+        className="flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 sm:p-4"
+        to={buildAdminPath('/admin/online-menu')}
+      >
+        <QrCode aria-hidden="true" className="size-6 shrink-0 text-emerald-700" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-slate-950">{t('onlineMenu.nav')}</span>
+          <span className="block text-sm text-slate-500">{t('onlineMenu.dashboardHint')}</span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-slate-400" />
+      </Link>
 
       <SetupChecklist />
 
